@@ -345,6 +345,7 @@
     <ClCompile Include="utils\HashReads.cpp" />
     <ClCompile Include="utils\DiskPool.cpp" />
     <ClCompile Include="utils\StorageWatch.cpp" />
+    <ClCompile Include="utils\DriveWatch.cpp" />
     <ClCompile Include="utils\ReadOnceHint.cpp" />
     <ClCompile Include="utils\StallWatchdog.cpp" />
     <ClCompile Include="utils\BuildId.cpp" />
@@ -410,6 +411,7 @@
     <ClCompile Include="utils\SettingsUtils.cpp" />
     <ClCompile Include="files\ShareableFile.cpp" />
     <ClCompile Include="files\SharedDirSet.cpp" />
+    <ClCompile Include="files\ShareScan.cpp" />
     <ClCompile Include="files\SharedDirWatcher.cpp" />
     <ClCompile Include="files\MacDirWatcher.cpp" />
     <ClCompile Include="files\WinDirWatcher.cpp" />
@@ -588,6 +590,7 @@
     <QtMoc Include="portmap\UdpMappingBackend.h" />
     <QtMoc Include="portmap\GluetunPortSync.h" />
     <QtMoc Include="utils\SidecarProcess.h" />
+    <QtMoc Include="utils\DriveWatch.h" />
     <QtMoc Include="net\I2pRouter.h" />
     <QtMoc Include="net\I2pdInstaller.h" />
     <ClInclude Include="net\I2pdRelease.h" />
@@ -737,6 +740,7 @@
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\SharedDirState.h" />
     <ClInclude Include="files\SharedDirSet.h" />
+    <ClInclude Include="files\ShareScan.h" />
     <ClInclude Include="files\MacDirWatcher.h" />
     <ClInclude Include="files\WinDirWatcher.h" />
     <ClInclude Include="utils\DriveTable.h" />

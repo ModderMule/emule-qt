@@ -35,6 +35,7 @@
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "prefs/Preferences.h"
+#include "utils/ShareCheck.h"
 #include "utils/DialogSizing.h"
 
 #include <QApplication>
@@ -228,6 +229,8 @@ private slots:
     void theSharedDirTreeStartsAtTheMachineRoot();
     void ctrlClickSharesTheSubdirectories();
     void sharedDirsMenuSharesTheSubdirectories();
+    void directoriesPageShowsFolderStatus();
+    void shareWarningNamesAndCounts();
     void uploadsPageIsLeftAlignedAndMirrored();
     void btSecurityPageLoadsAndSaves();
     void automationPageLoadsAndSaves();
@@ -1736,6 +1739,77 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
 
 /// The folder tree's right click menu (MFC CDirectoryTreeCtrl::OnContextMenu); on macOS
 /// also what Ctrl+click opens. A folder's own check leaves those below alone.
+void TestOptionsDialogSizing::directoriesPageShowsFolderStatus()
+{
+    QTemporaryDir dir;
+    OptionsDialog dlg(nullptr, nullptr);
+    dlg.selectPage(OptionsDialog::PageDirectories);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QWidget* page = stackOf(dlg)->widget(OptionsDialog::PageDirectories);
+    auto* edit = page->findChild<QLineEdit*>();   // Incoming comes first
+    auto* label = page->findChild<QLabel*>(QStringLiteral("folderStatus"));
+    QVERIFY(edit && label);
+    edit->setText(dir.path());
+    QTRY_VERIFY2(label->text().contains(QStringLiteral("free")), qPrintable(label->text()));
+    edit->setText(dir.filePath(QStringLiteral("gone")));
+    QVERIFY(label->text().isEmpty());   // never the old folder's state
+    QTRY_COMPARE(label->text(), OptionsDialog::tr("The folder does not exist"));
+
+    // a shared folder that is gone has no row in the tree: named below it
+    auto* folders = qobject_cast<FolderTreeModel*>(page->findChild<QTreeView*>()->model());
+    QVERIFY(folders);
+    folders->setCheckedPaths({dir.path(), dir.filePath(QStringLiteral("lost share"))});
+    emit folders->checksChanged();
+    const auto named = [page] {
+        for (const QLabel* l : page->findChildren<QLabel*>())
+            if (l->isVisible() && l->text().contains(QStringLiteral("lost share")))
+                return true;
+        return false;
+    };
+    QTRY_VERIFY(named());
+}
+
+void TestOptionsDialogSizing::shareWarningNamesAndCounts()
+{
+    ShareScan scan;
+    scan.files = 42;
+    scan.sensitive = 25;
+    for (int i = 0; i < 25; ++i)
+        scan.listed << QStringLiteral("/s/key%1.pem").arg(i);
+    const QString text = ShareCheck::warningText(scan);
+    QVERIFY(text.contains(QStringLiteral("42")));
+    QVERIFY(text.contains(QStringLiteral("key19.pem")) && !text.contains(QStringLiteral("key20.pem")));
+
+    // nothing suspicious: no question, straight on
+    QTemporaryDir dir;
+    QFile f(dir.filePath(QStringLiteral("movie.mkv")));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+    QWidget parent;
+    std::optional<bool> go;
+    ShareCheck::confirm(nullptr, &parent, {dir.path()}, [&go](bool g) { go = g; });
+    QTRY_VERIFY(go.has_value());
+    QVERIFY(*go);
+
+    // a key: asked, No is the default
+    QVERIFY(QFile::copy(f.fileName(), dir.filePath(QStringLiteral("server.pem"))));
+    go.reset();
+    QString asked;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, this, [&asked] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            asked = box->text();
+            box->defaultButton()->click();
+        }
+    });
+    closer.start(20);
+    ShareCheck::confirm(nullptr, &parent, {dir.path()}, [&go](bool g) { go = g; });
+    QTRY_VERIFY(go.has_value());
+    QVERIFY(!*go);
+    QVERIFY(asked.contains(QStringLiteral("server.pem")) && asked.contains(QStringLiteral("2")));
+}
+
 void TestOptionsDialogSizing::sharedDirsMenuSharesTheSubdirectories()
 {
     QTemporaryDir scratch(QDir::homePath() + QStringLiteral("/emuleqt-dirtree-XXXXXX"));

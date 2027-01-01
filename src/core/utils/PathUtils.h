@@ -119,6 +119,12 @@ struct CachedFreeSpace {
 /// not. Judged from the mount table, the disk is not asked (isOnNetworkShare() asks it).
 [[nodiscard]] bool onNetworkVolume(const QString& path);
 
+/// The mount point holding @p path, by name from the mount table: no disk is asked. Empty on
+/// the system disk, when nothing is mounted there, and on Windows.
+[[nodiscard]] QString mountedVolumeOf(const QString& path);
+/// Every mount point but "/", as mountedVolumeOf().
+[[nodiscard]] QStringList mountedVolumes();
+
 /// The volume of @p path is gone: an external disk unplugged (/Volumes/X, /media/user/X,
 /// /mnt/X), a drive letter or share missing. A folder not made yet on a present volume is not.
 [[nodiscard]] bool volumeMissing(const QString& path);

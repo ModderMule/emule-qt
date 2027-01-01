@@ -249,6 +249,8 @@ emule_add_test(tst_Collection         FOLDER "Files")
 emule_add_test(tst_PublishKeywordList FOLDER "Files")
 emule_add_test(tst_SharedDirWatcher   FOLDER "Files")
 emule_add_test(tst_FolderMounts       FOLDER "Files")
+# Lost drives, folder states, the look for keys before sharing (#371)
+emule_add_test(tst_FolderWatch        FOLDER "Files")
 emule_add_test(tst_CollectionFile     FOLDER "Files")
 emule_add_test(tst_KnownFile          FOLDER "Files")
 

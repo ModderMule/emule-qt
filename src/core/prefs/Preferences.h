@@ -730,6 +730,10 @@ public:
     /// fallback as incomingDirForCategory().
     [[nodiscard]] QString usenetDirForCategory(int index) const;
 
+    /// Logs an error when @p name is delivered to @p usedDir because the folder of its
+    /// category @p index is gone. Nothing for a category without a folder of its own.
+    void logCategoryFallback(int index, const QString& usedDir, const QString& name) const;
+
     /// Every distinct directory a completed download can land in: the global
     /// incoming dir, usenetDownloadDir() and every category that overrides it. The shared-file
     /// scan roots, in other words (MFC: srchybrid/SharedFileList.cpp:577-580).
@@ -961,6 +965,8 @@ public:
     [[nodiscard]] static QStringList defaultSkippedShareExtensions();
     /// Folder entries of the default list (added once to lists saved before them).
     [[nodiscard]] static QStringList defaultSkippedShareFolders();
+    /// Keys and password stores of the default list (added once, like the folders).
+    [[nodiscard]] static QStringList defaultSkippedSecrets();
     /// Trims, lowers; folder entries end in '/'; drops blanks and repeats.
     [[nodiscard]] static QStringList normalizedExtensions(const QStringList& val);
     /// Whether @p fileName ends in one of the file entries of @p exts.

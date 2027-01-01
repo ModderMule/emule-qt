@@ -1005,7 +1005,7 @@ HTTP Cache will be enabled and this key stored for uploads.</source>
 <context>
     <name>Notifier</name>
     <message>
-        <location filename="../src/gui/utils/NotifierText.h" line="+36"/>
+        <location filename="../src/gui/utils/NotifierText.h" line="+37"/>
         <source>Downloaded:</source>
         <translation>已下载：</translation>
     </message>
@@ -1027,13 +1027,14 @@ HTTP Cache will be enabled and this key stored for uploads.</source>
     <message numerus="yes">
         <location line="+6"/>
         <location line="+16"/>
+        <location line="+12"/>
         <source>... and %n more</source>
         <translation>
             <numerusform>... 及另外 %n 个</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-26"/>
         <source>Downloads Added</source>
         <translation>已添加下载</translation>
     </message>
@@ -1058,7 +1059,17 @@ HTTP Cache will be enabled and this key stored for uploads.</source>
         <translation>隐藏文件未被隐藏</translation>
     </message>
     <message>
-        <location line="-6"/>
+        <location line="+8"/>
+        <source>%1 is not available. Folders in use there:</source>
+        <translation>%1 不可用。其中正在使用的文件夹：</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Drive not available</source>
+        <translation>驱动器不可用</translation>
+    </message>
+    <message>
+        <location line="-19"/>
         <source>&quot;%1&quot; is shared on ed3k under the anonymous key but also on %2, where peers see your address next to it. Stop it there, or move it to the node key in Shared Files.</source>
         <translation>&quot;%1&quot; 以匿名密钥在 ed3k 上共享，但也在 %2 上，那里的对等方能看到它旁边你的地址。请在那里停止它，或在共享文件中将其移到节点密钥。</translation>
     </message>
@@ -1937,7 +1948,7 @@ Has comments</source>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4146"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4172"/>
         <source>Test</source>
         <translation>测试</translation>
     </message>
@@ -2153,6 +2164,43 @@ Download it again?</source>
     </message>
 </context>
 <context>
+    <name>ShareCheck</name>
+    <message numerus="yes">
+        <location filename="../src/gui/utils/ShareCheck.h" line="+29"/>
+        <source>... and %n more</source>
+        <translation>
+            <numerusform>... 及另外 %n 个</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>More than %1 files would be shared.</source>
+        <translation>将共享超过 %1 个文件。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files to be shared: %1</source>
+        <translation>将共享的文件数：%1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n file(s) may hold keys or passwords, judged by name only:</source>
+        <translation>
+            <numerusform>%n 个文件可能含有密钥或密码（仅按名称判断）：</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Share these folders anyway?</source>
+        <translation>仍要共享这些文件夹吗？</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Share Folders</source>
+        <translation>共享文件夹</translation>
+    </message>
+</context>
+<context>
     <name>Splash</name>
     <message>
         <source>Starting eD2K and Kad...</source>
@@ -2287,7 +2335,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6287"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6269"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -17863,7 +17911,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 <context>
     <name>eMule::FolderLister</name>
     <message>
-        <location filename="../src/gui/utils/FolderLister.cpp" line="+182"/>
+        <location filename="../src/gui/utils/FolderLister.cpp" line="+246"/>
         <source>Add UNC Share</source>
         <translation>添加 UNC 共享</translation>
     </message>
@@ -20913,7 +20961,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1585"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1590"/>
         <source>The core&apos;s certificate changed</source>
         <translation>核心的证书已更改</translation>
     </message>
@@ -23608,7 +23656,7 @@ The link names your ed3k node: %1 can then find you while you are online, see yo
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+174"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+176"/>
         <location line="+1017"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
@@ -23636,13 +23684,13 @@ The link names your ed3k node: %1 can then find you while you are online, see yo
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2124"/>
+        <location line="+2274"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已断开</translation>
     </message>
     <message>
-        <location line="-2103"/>
+        <location line="-2253"/>
         <source>Kad: Connected</source>
         <translation>Kad：已连接</translation>
     </message>
@@ -23658,7 +23706,7 @@ The link names your ed3k node: %1 can then find you while you are online, see yo
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2028"/>
+        <location line="+2178"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已断开</translation>
@@ -23731,7 +23779,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">打开接收文件夹...</translation>
     </message>
     <message>
-        <location line="-2298"/>
+        <location line="-2448"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>导入下载 (eM,eD,ON)...</translation>
     </message>
@@ -23741,7 +23789,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>eMule 首次运行向导...</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+22"/>
         <source>IP Filter...</source>
         <translation>IP 过滤器...</translation>
     </message>
@@ -23765,14 +23813,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>功能</translation>
     </message>
     <message>
-        <location line="-1550"/>
+        <location line="-1555"/>
         <location line="+7"/>
-        <location line="+1546"/>
+        <location line="+1551"/>
         <source>Version Check</source>
         <translation>版本检查</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1681"/>
         <source>Quit eMule Qt</source>
         <translation>退出 eMule Qt</translation>
     </message>
@@ -23948,11 +23996,12 @@ Double-click to change</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+1226"/>
         <source>unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-1221"/>
         <source>ed3k node %1
 UDP port: %2
 Contacts: %3
@@ -24006,18 +24055,18 @@ IPv6：%5
     </message>
     <message>
         <location line="+63"/>
-        <location line="+1808"/>
+        <location line="+1958"/>
         <source>Up: %1</source>
         <translation>上传:%1</translation>
     </message>
     <message>
-        <location line="-1807"/>
-        <location line="+1813"/>
+        <location line="-1957"/>
+        <location line="+1963"/>
         <source>Down: %1</source>
         <translation>下载:%1</translation>
     </message>
     <message>
-        <location line="-1762"/>
+        <location line="-1912"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -24172,7 +24221,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>备份配置...</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+37"/>
         <source>Open WebUI</source>
         <translation>打开 Web 界面</translation>
     </message>
@@ -24222,11 +24271,13 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
     <message>
         <location line="+1"/>
         <location line="+99"/>
+        <location line="+57"/>
+        <location line="+87"/>
         <source>Not connected to the core.</source>
         <translation>未连接到核心。</translation>
     </message>
     <message>
-        <location line="-92"/>
+        <location line="-236"/>
         <source>Web Interface Disabled</source>
         <translation>Web 界面已禁用</translation>
     </message>
@@ -24241,20 +24292,20 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2214"/>
+        <location line="+2359"/>
         <source>Open Options</source>
         <translation>打开选项</translation>
     </message>
     <message>
-        <location line="-2126"/>
+        <location line="-2271"/>
         <location line="+21"/>
         <location line="+16"/>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>Backup Config</source>
         <translation>备份配置</translation>
     </message>
     <message>
-        <location line="-46"/>
+        <location line="-45"/>
         <source>Backup Config: folder for the backup</source>
         <translation>备份配置：备份文件夹</translation>
     </message>
@@ -24289,12 +24340,11 @@ Back up to %1 anyway?</source>
         <translation>%1 个文件无法复制，请查看日志。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>To restore: quit eMule Qt and its core, then copy the folder&apos;s contents over the config folder.</source>
-        <translation>恢复方法：退出 eMule Qt 及其核心，然后将该文件夹的内容复制到配置文件夹中覆盖。</translation>
+        <translation type="vanished">恢复方法：退出 eMule Qt 及其核心，然后将该文件夹的内容复制到配置文件夹中覆盖。</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+308"/>
         <source>Main</source>
         <translation>主菜单</translation>
     </message>
@@ -24490,7 +24540,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 链接</translation>
     </message>
     <message>
-        <location line="-2495"/>
+        <location line="-2645"/>
         <source>Up: %1 (%2)</source>
         <translation>上传:%1 (%2)</translation>
     </message>
@@ -24525,7 +24575,162 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>打开接收文件夹(&amp;O)...</translation>
     </message>
     <message>
-        <location line="+1055"/>
+        <location line="+29"/>
+        <source>Restore Config...</source>
+        <translation>恢复配置...</translation>
+    </message>
+    <message>
+        <location line="+268"/>
+        <source>To restore: Tools &gt; Restore Config.</source>
+        <translation>恢复方法：工具 &gt; 恢复配置。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+15"/>
+        <location line="+60"/>
+        <location line="+12"/>
+        <location line="+10"/>
+        <location line="+32"/>
+        <location line="+10"/>
+        <source>Restore Config</source>
+        <translation>恢复配置</translation>
+    </message>
+    <message>
+        <location line="-134"/>
+        <source>Restore Config: the eMuleQt-config-... folder of the backup</source>
+        <translation>恢复配置：备份的 eMuleQt-config-... 文件夹</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>This folder cannot be restored: %1</source>
+        <translation>无法恢复此文件夹：%1</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>settings and categories</source>
+        <translation>设置和分类</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>identity keys</source>
+        <translation>身份密钥</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>credits</source>
+        <translation>信用</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>known files</source>
+        <translation>已知文件</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>torrents</source>
+        <translation>种子</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Made: %1</source>
+        <translation>创建时间：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>eMule Qt version: %1</source>
+        <translation>eMule Qt 版本：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nick: %1</source>
+        <translation>昵称：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 files, %2</source>
+        <translation>%1 个文件，%2</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Contains: %1</source>
+        <translation>包含：%1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>It was made by a newer version than the core&apos;s: settings this version does not know are lost.</source>
+        <translation>它由比核心更新的版本创建：此版本不认识的设置将丢失。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>It is incomplete: %1 files could not be copied when it was made.</source>
+        <translation>它不完整：创建时有 %1 个文件无法复制。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Incoming or temp folders of this backup are not there now: %1</source>
+        <translation>此备份的下载或临时文件夹目前不存在：%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Warning:</source>
+        <translation>警告：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The core restarts with this config. Everything since the backup (settings, credits, lists) goes back to how it was. The current config is kept in a restore-backup folder inside the config folder. Files in the incoming and temp folders are not touched, and the connection to the core stays as it is set now.</source>
+        <translation>核心将使用此配置重新启动。备份之后的一切（设置、信用、列表）都会恢复到当时的状态。当前配置保留在配置文件夹内的 restore-backup 文件夹中。下载和临时文件夹中的文件不受影响，与核心的连接保持当前设置。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Restore</source>
+        <translation>还原</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Copying the config backup, then the core restarts...</source>
+        <translation>正在复制配置备份，随后核心将重新启动...</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Nothing was restored: %1</source>
+        <translation>未恢复任何内容：%1</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>The config was not restored: %1</source>
+        <translation>配置未恢复：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>see the log of the core</source>
+        <translation>请查看核心日志</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Some files of the previous config are still in %1</source>
+        <translation>先前配置的部分文件仍在 %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Config restored, %1 files.</source>
+        <translation>配置已恢复，%1 个文件。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The previous config is in
+%1
+Restore that folder to undo this, or delete it once all is well.</source>
+        <translation>先前的配置位于
+%1
+恢复该文件夹即可撤消，确认无误后可将其删除。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Restart eMule Qt to load the restored window layout. Layout changes until then are not saved.</source>
+        <translation>重新启动 eMule Qt 以加载恢复的窗口布局。在此之前的布局更改不会保存。</translation>
+    </message>
+    <message>
+        <location line="+763"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>未连接到核心
@@ -26742,38 +26947,38 @@ Download it again?</source>
         <translation>当 Tracker 报告的其他做种者达到此数量时停止做种。</translation>
     </message>
     <message>
-        <location line="-6571"/>
-        <location line="+534"/>
+        <location line="-6596"/>
+        <location line="+542"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location line="-453"/>
-        <location line="+2774"/>
+        <location line="-461"/>
+        <location line="+2799"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location line="-2773"/>
-        <location line="+2774"/>
+        <location line="-2798"/>
+        <location line="+2799"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-2773"/>
-        <location line="+7401"/>
+        <location line="-2798"/>
+        <location line="+7426"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location line="-7400"/>
+        <location line="-7425"/>
         <source>Help</source>
         <translation>帮助</translation>
     </message>
     <message>
         <location line="+337"/>
         <location line="+2"/>
-        <location line="+2732"/>
+        <location line="+2757"/>
         <location line="+68"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -26785,22 +26990,22 @@ Download it again?</source>
         <translation>IP 过滤器</translation>
     </message>
     <message>
-        <location line="-2849"/>
+        <location line="-2874"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP 过滤器已重新加载：%1 条目。</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+117"/>
         <source>Options -&gt; %1 -&gt; %2</source>
         <translation>选项 -&gt; %1 -&gt; %2</translation>
     </message>
     <message>
-        <location line="+6186"/>
+        <location line="+6203"/>
         <source>Bandwidth</source>
         <translation>带宽</translation>
     </message>
     <message>
-        <location line="-5943"/>
+        <location line="-5958"/>
         <source>General options</source>
         <translation>常规选项</translation>
     </message>
@@ -26813,38 +27018,38 @@ Download it again?</source>
         <location line="-73"/>
         <location line="+74"/>
         <location line="+841"/>
-        <location line="+2415"/>
+        <location line="+2430"/>
         <location line="+3719"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-6821"/>
+        <location line="-6836"/>
         <source>User Name</source>
         <translation>用户名</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7230"/>
+        <location line="+7245"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location line="-7227"/>
+        <location line="-7242"/>
         <source>System Default</source>
         <translation>系统默认</translation>
     </message>
     <message>
         <location line="+14"/>
         <location line="+1161"/>
-        <location line="+295"/>
+        <location line="+310"/>
         <location line="+602"/>
         <location line="+337"/>
         <source>Miscellaneous</source>
         <translation>其他</translation>
     </message>
     <message>
-        <location line="-2392"/>
+        <location line="-2407"/>
         <source>Bring to front on link click</source>
         <translation>点击链接时置前</translation>
     </message>
@@ -26869,7 +27074,7 @@ Download it again?</source>
         <translation>运行时防止待机</translation>
     </message>
     <message>
-        <location line="+2806"/>
+        <location line="+2821"/>
         <source>Edit Web Services...</source>
         <translation>编辑 Web 服务...</translation>
     </message>
@@ -26890,7 +27095,7 @@ Download it again?</source>
         <translation type="vanished">将 eMule Qt 设为 ed2k:// 链接的默认应用。关闭后，如有其他可打开它们的应用，则交给该应用。</translation>
     </message>
     <message>
-        <location line="-2790"/>
+        <location line="-2805"/>
         <source>Handle eD2K Links</source>
         <translation>处理 eD2K 链接</translation>
     </message>
@@ -26937,25 +27142,25 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+45"/>
-        <location line="+7124"/>
+        <location line="+7139"/>
         <source>Core</source>
         <translation>核心</translation>
     </message>
     <message>
-        <location line="-7137"/>
+        <location line="-7152"/>
         <source>Address:</source>
         <translation>地址：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1736"/>
+        <location line="+1751"/>
         <location line="+836"/>
         <location line="+473"/>
         <source>Port:</source>
         <translation>端口：</translation>
     </message>
     <message>
-        <location line="-3042"/>
+        <location line="-3057"/>
         <source>authentication token</source>
         <translation>认证令牌</translation>
     </message>
@@ -27077,12 +27282,12 @@ Are you sure you want to continue?</source>
         <translation>使用原版 eMule 图标</translation>
     </message>
     <message>
-        <location line="+9499"/>
+        <location line="+9667"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>每个版本都附带一个数据库。可选的免费 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; 帐户可在版本之间保持其最新。本产品包含由 MaxMind 创建的 GeoLite2 数据。</translation>
     </message>
     <message>
-        <location line="-9441"/>
+        <location line="-9609"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>节省 CPU &amp;&amp; 内存</translation>
     </message>
@@ -27143,7 +27348,7 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+5061"/>
+        <location line="+5076"/>
         <source>Torrents</source>
         <translation>种子</translation>
     </message>
@@ -27156,7 +27361,7 @@ Are you sure you want to continue?</source>
         <translation type="vanished">之前排序的列用于区分当前列中相同的项: 先点击“剩余”，再点击“状态”，即可按状态排序，同一状态内按剩余时间排序</translation>
     </message>
     <message>
-        <location line="-4959"/>
+        <location line="-4974"/>
         <source>Disable Known Clients list</source>
         <translation>禁用已知客户端列表</translation>
     </message>
@@ -27207,7 +27412,7 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2090"/>
+        <location line="+2105"/>
         <location line="+143"/>
         <location line="+340"/>
         <location line="+1165"/>
@@ -27219,7 +27424,7 @@ Are you sure you want to continue?</source>
         <translation>已启用</translation>
     </message>
     <message>
-        <location line="-5894"/>
+        <location line="-5909"/>
         <source>Reset</source>
         <translation>重置</translation>
     </message>
@@ -27230,21 +27435,21 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3973"/>
+        <location line="+3988"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-3970"/>
+        <location line="-3985"/>
         <location line="+7"/>
-        <location line="+2714"/>
+        <location line="+2729"/>
         <location line="+2463"/>
         <location line="+425"/>
         <source> KB/s</source>
         <translation> KB/s</translation>
     </message>
     <message>
-        <location line="-5605"/>
+        <location line="-5620"/>
         <source>Upload</source>
         <translation>上传</translation>
     </message>
@@ -27279,18 +27484,18 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+29"/>
-        <location line="+4973"/>
+        <location line="+4988"/>
         <source>Client Port</source>
         <translation>客户端端口</translation>
     </message>
     <message>
-        <location line="-4970"/>
-        <location line="+9164"/>
+        <location line="-4985"/>
+        <location line="+9332"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-9158"/>
+        <location line="-9326"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -27300,24 +27505,24 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4978"/>
+        <location line="+4993"/>
         <source>Test Ports</source>
         <translation>测试端口</translation>
     </message>
     <message>
-        <location line="-4974"/>
-        <location line="+4982"/>
+        <location line="-4989"/>
+        <location line="+4997"/>
         <source>Open Router</source>
         <translation>打开路由器</translation>
     </message>
     <message>
-        <location line="-4981"/>
-        <location line="+4982"/>
+        <location line="-4996"/>
+        <location line="+4997"/>
         <source>Opens the web page of this computer&apos;s router, where ports are forwarded</source>
         <translation>打开此计算机路由器的网页，可在其中设置端口转发</translation>
     </message>
     <message>
-        <location line="-4978"/>
+        <location line="-4993"/>
         <source>Use UPnP to Setup Ports</source>
         <translation>使用 UPnP 设置端口</translation>
     </message>
@@ -27343,23 +27548,23 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1931"/>
+        <location line="+1946"/>
         <location line="+6699"/>
         <source>Any</source>
         <translation>任意</translation>
     </message>
     <message>
-        <location line="-8628"/>
+        <location line="-8643"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>仅使用此网络接口，例如 VPN 隧道。可从列表中选择，或输入 IP 地址或子网（如 10.64.0.0/10，即拥有该范围内地址的接口）。通过代理的连接不会被绑定。</translation>
     </message>
     <message>
-        <location line="+8525"/>
+        <location line="+8540"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>所选接口不可用期间，所有 P2P、Usenet 和更新连接都保持关闭。</translation>
     </message>
     <message>
-        <location line="-8511"/>
+        <location line="-8526"/>
         <source>Max. Sources/File</source>
         <translation>最大来源/文件</translation>
     </message>
@@ -27378,12 +27583,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+5000"/>
+        <location line="+5015"/>
         <source>Connection Limits</source>
         <translation>连接限制</translation>
     </message>
     <message>
-        <location line="-4998"/>
+        <location line="-5013"/>
         <source>Max. connections</source>
         <translation>最大连接数</translation>
     </message>
@@ -27463,12 +27668,12 @@ Are you sure you want to continue?</source>
     <message>
         <location line="-1159"/>
         <location line="+1242"/>
-        <location line="+1701"/>
+        <location line="+1716"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location line="-2942"/>
+        <location line="-2957"/>
         <source>Display</source>
         <translation>显示</translation>
     </message>
@@ -27521,12 +27726,12 @@ Are you sure you want to continue?</source>
         <translation>索引器/RSS</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-164"/>
         <source>%1 (waiting for disk...)</source>
         <translation>%1（正在等待磁盘...）</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+158"/>
         <source>Uploads</source>
         <translation>上传</translation>
     </message>
@@ -27700,26 +27905,26 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+840"/>
+        <location line="+855"/>
         <source>Authentication</source>
         <translation>认证</translation>
     </message>
     <message>
-        <location line="-837"/>
+        <location line="-852"/>
         <source>Enable authentication</source>
         <translation>启用认证</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2104"/>
+        <location line="+2119"/>
         <location line="+1168"/>
         <location line="+171"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location line="-3439"/>
-        <location line="+841"/>
+        <location line="-3454"/>
+        <location line="+856"/>
         <location line="+899"/>
         <location line="+19"/>
         <location line="+372"/>
@@ -27727,7 +27932,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>密码：</translation>
     </message>
     <message>
-        <location line="-2094"/>
+        <location line="-2109"/>
         <source>Update</source>
         <translation>更新</translation>
     </message>
@@ -27839,7 +28044,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>接收文件</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
         <source>Select Incoming Directory</source>
         <translation>选择接收目录</translation>
     </message>
@@ -27864,7 +28069,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>“%1”包含超过 %2 个文件夹。仅选择了前 %2 个。</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+110"/>
         <source>Watch clipboard for eD2K, ed3k and magnet links</source>
         <translation>监视剪贴板中的 eD2K、ed3k 和磁力链接</translation>
     </message>
@@ -27879,13 +28084,13 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>共享文件夹和接收文件夹中名称以其中任一项结尾的文件既不计算哈希也不共享，例如其他程序尚未完成的下载（&quot;.crdownload&quot;）或没有扩展名的名称（&quot;SYNOINDEX_MEDIA_INFO&quot;）。以 / 结尾的项是文件夹名称：该文件夹及其中所有内容都不会共享，例如 NAS 缩略图和回收站文件夹（&quot;@eaDir/&quot;、&quot;#recycle/&quot;）。用空格或逗号分隔。</translation>
     </message>
     <message>
-        <location line="+8791"/>
-        <location line="+14"/>
+        <location line="+8946"/>
+        <location line="+15"/>
         <source>Select Temporary Directory</source>
         <translation>选择临时目录</translation>
     </message>
     <message>
-        <location line="-9019"/>
+        <location line="-9187"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>共享目录（Ctrl+点击包含子目录）</translation>
     </message>
@@ -27898,7 +28103,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">共享接收文件夹及每个分类接收文件夹的所有子文件夹（种子、Usenet 任务、网盘包），即使上方未勾选。关闭后仅共享接收文件夹本身。</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+47"/>
         <source>Add UNC share</source>
         <translation>添加 UNC 共享</translation>
     </message>
@@ -27923,7 +28128,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">UNC 共享仅在 Windows 上受支持</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+40"/>
         <source>Initializations</source>
         <translation>初始化</translation>
     </message>
@@ -28177,8 +28382,8 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>用户名：</translation>
     </message>
     <message>
-        <location line="-2168"/>
-        <location line="+2281"/>
+        <location line="-2183"/>
+        <location line="+2296"/>
         <source>Server</source>
         <translation>服务器</translation>
     </message>
@@ -28537,7 +28742,7 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>上传位（无开销）</translation>
     </message>
     <message>
-        <location line="-2055"/>
+        <location line="-2070"/>
         <source>Country flags (IP2Country)</source>
         <translation>国旗 (IP2Country)</translation>
     </message>
@@ -28611,7 +28816,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>当 IPv4 连接获得 LowID 时，通过服务器的 IPv6 地址重新连接</translation>
     </message>
     <message>
-        <location line="+379"/>
+        <location line="+394"/>
         <source>Remember files seen in search results</source>
         <translation>记住搜索结果中出现过的文件</translation>
     </message>
@@ -28621,15 +28826,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>在本地记录搜索中出现过的文件及其当时的名称，以便之后的搜索能显示您以前见过的内容。</translation>
     </message>
     <message>
-        <location line="-1829"/>
+        <location line="-1844"/>
         <location line="+30"/>
         <location line="+8"/>
-        <location line="+2098"/>
+        <location line="+2113"/>
         <source>Connection</source>
         <translation>连接</translation>
     </message>
     <message>
-        <location line="-1052"/>
+        <location line="-1067"/>
         <source>eD2K sources per file. ed3k has its own limit on the ed3k Connection page.</source>
         <translation>每个文件的 eD2K 来源数。ed3k 在 ed3k 的“连接”页有自己的限制。</translation>
     </message>
@@ -28639,7 +28844,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>仅限 eD2K 连接。BitTorrent、Usenet 和 ed3k 有各自的限制。</translation>
     </message>
     <message>
-        <location line="+652"/>
+        <location line="+667"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>未完成下载的预览 (eD2K、ed3k、网络来源)：播放器跳转时，先下载该位置的部分，播放器等待其完成。关闭：按磁盘上的现状播放文件。BitTorrent、Usenet 和网盘预览始终获取播放器读取的内容。</translation>
     </message>
@@ -28749,7 +28954,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">每个下载最多的 ed3k 来源数，包括排队中的来源，以及因你的其他下载正在使用而等待的来源。超出时先移除等待中的来源；排队中的来源若有你的其他下载在等它，就交给那个下载。正在下载的来源会保留。为文件单独设置的上限会取代此值。0 = 不限制。</translation>
     </message>
     <message>
-        <location line="-1410"/>
+        <location line="-1425"/>
         <source>Server List URLs</source>
         <translation>服务器列表网址</translation>
     </message>
@@ -28764,7 +28969,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>此版本自带的服务器列表网址</translation>
     </message>
     <message>
-        <location line="+1405"/>
+        <location line="+1420"/>
         <source>Restore this colour to the eMule default</source>
         <translation>将此颜色恢复为 eMule 默认值</translation>
     </message>
@@ -29126,17 +29331,17 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>严格</translation>
     </message>
     <message>
-        <location line="-3487"/>
+        <location line="-3502"/>
         <location line="+72"/>
         <location line="+840"/>
-        <location line="+3869"/>
+        <location line="+3884"/>
         <location line="+2266"/>
-        <location line="+3115"/>
+        <location line="+3268"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9468"/>
+        <location line="-9636"/>
         <source>Show download progress on the Dock icon</source>
         <translation>在程序坞图标上显示下载进度</translation>
     </message>
@@ -29201,7 +29406,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">让两个 Low ID 客户端通过支持此功能的服务器或 Kad 伙伴找到对方地址，然后通过 IPv6 连接</translation>
     </message>
     <message>
-        <location line="+1200"/>
+        <location line="+1215"/>
         <source>Never send unobfuscated NAT traversal (QUIC) packets</source>
         <translation>从不发送未混淆的 NAT 穿透 (QUIC) 数据包</translation>
     </message>
@@ -29430,7 +29635,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>从不</translation>
     </message>
     <message>
-        <location line="-4553"/>
+        <location line="-4568"/>
         <source>Show free disk space in status bar</source>
         <translation>在状态栏显示可用磁盘空间</translation>
     </message>
@@ -29469,7 +29674,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation type="vanished">多个临时文件夹之间用 | 分隔</translation>
     </message>
     <message>
-        <location line="+787"/>
+        <location line="+790"/>
         <source>Add another temporary folder</source>
         <translation>添加另一个临时文件夹</translation>
     </message>
@@ -29479,7 +29684,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>添加临时文件夹</translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+144"/>
         <source>Enable seeking in downloads</source>
         <translation>启用下载中跳转播放</translation>
     </message>
@@ -29665,12 +29870,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6547"/>
+        <location line="+6700"/>
         <source>Off</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="-6545"/>
+        <location line="-6698"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>刚发布几分钟的发布可能尚未到达您的服务商,因此其文章看起来缺失。它会在队列中等待,直到最新的帖子达到这个时间,然后再下载。</translation>
     </message>
@@ -29957,7 +30162,7 @@ Resume publishes it anyway.</source>
         <translation>无法保存新闻服务器列表。</translation>
     </message>
     <message>
-        <location line="+6602"/>
+        <location line="+6759"/>
         <source>(unchanged)</source>
         <translation>（未更改）</translation>
     </message>
@@ -29967,7 +30172,7 @@ Resume publishes it anyway.</source>
         <translation>（未设置）</translation>
     </message>
     <message>
-        <location line="-10733"/>
+        <location line="-10905"/>
         <source>Automation</source>
         <translation>自动化</translation>
     </message>
@@ -30047,7 +30252,7 @@ Resume publishes it anyway.</source>
         <translation>关闭：不受这些限制，仅适用其在选项中的自身限制。</translation>
     </message>
     <message>
-        <location line="+980"/>
+        <location line="+995"/>
         <source>Skip missing parts while no source is sending</source>
         <translation>没有来源发送时跳过缺失的分块</translation>
     </message>
@@ -30188,7 +30393,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation>已关闭网络的方式保持隐藏。</translation>
     </message>
     <message>
-        <location line="+4228"/>
+        <location line="+4381"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
@@ -30245,7 +30450,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         </translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
         <source>Remove this temporary folder</source>
         <translation>移除此临时文件夹</translation>
     </message>
@@ -30254,7 +30459,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation type="vanished">搜索索引器负责响应关键词搜索并返回 NZB。它们与您的新闻服务器是分开的：在 Usenet 上，您下载所用的提供商和您搜索所用的服务是两类不同的生意。</translation>
     </message>
     <message>
-        <location line="-5830"/>
+        <location line="-5985"/>
         <source>Detect per release</source>
         <translation>按发布自动识别</translation>
     </message>
@@ -30273,7 +30478,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation>网络：</translation>
     </message>
     <message>
-        <location line="+5430"/>
+        <location line="+5583"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>使用代理时不解析：名称不显示国旗</translation>
     </message>
@@ -30362,7 +30567,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         </translation>
     </message>
     <message>
-        <location line="-5824"/>
+        <location line="-5977"/>
         <location line="+19"/>
         <location line="+485"/>
         <location line="+577"/>
@@ -30370,7 +30575,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>索引器</translation>
     </message>
     <message>
-        <location line="-4338"/>
+        <location line="-4353"/>
         <source>DNS through proxy:</source>
         <translation>通过代理的 DNS：</translation>
     </message>
@@ -30392,7 +30597,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">未完成下载的预览（eD2K、ed3k、网页来源、BitTorrent、Usenet、网盘的视频和音频文件）：播放器跳转时，先下载该处的分块，播放器等待其完成。关闭：按磁盘上的现状播放文件。</translation>
     </message>
     <message>
-        <location line="+3273"/>
+        <location line="+3288"/>
         <source>URL</source>
         <translation>URL</translation>
     </message>
@@ -30524,7 +30729,7 @@ Every page is an API call against the allowance your account has, so this is a s
         <translation>订阅源</translation>
     </message>
     <message>
-        <location line="-6082"/>
+        <location line="-6107"/>
         <source>Search options</source>
         <translation>搜索选项</translation>
     </message>
@@ -30536,7 +30741,7 @@ Enter: next page, Esc: clear</source>
 Enter：下一页，Esc：清除</translation>
     </message>
     <message>
-        <location line="+1203"/>
+        <location line="+1213"/>
         <source>Show icon in system tray</source>
         <translation>在系统托盘显示图标</translation>
     </message>
@@ -30586,7 +30791,7 @@ Enter：下一页，Esc：清除</translation>
         <translation>个结果</translation>
     </message>
     <message>
-        <location line="+235"/>
+        <location line="+250"/>
         <source>First and last part of videos and archives first, from eD2K and ed3k sources, web sources and in torrents.</source>
         <translation>优先下载视频和压缩包的首尾部分（eD2K 与 ed3k 来源、网络来源及种子）。</translation>
     </message>
@@ -30667,7 +30872,7 @@ This folder is shared like the incoming folder.</source>
 此文件夹与接收文件夹一样被共享。</translation>
     </message>
     <message>
-        <location line="-3426"/>
+        <location line="-3441"/>
         <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
         <translation>将 eMule Qt 设为 ed2k:// 和 ed3k: 链接及 .emulecollection 文件的默认应用。关闭后，如有其他可打开它们的应用，则交给该应用。</translation>
     </message>
@@ -30677,7 +30882,7 @@ This folder is shared like the incoming folder.</source>
         <translation>将 eMule Qt 设为 ed2k:// 和 ed3k: 链接及 .emulecollection 文件的处理程序。</translation>
     </message>
     <message>
-        <location line="+2169"/>
+        <location line="+2184"/>
         <source>Enable</source>
         <translation>启用</translation>
     </message>
@@ -31005,7 +31210,59 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>核心每 10 分钟在详细日志中写入内存的用途。有助于找出内存占用高的原因。</translation>
     </message>
     <message>
-        <location line="+4336"/>
+        <location line="+3738"/>
+        <source>The drive is not available</source>
+        <translation>驱动器不可用</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The folder does not exist</source>
+        <translation>文件夹不存在</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This is a file, not a folder</source>
+        <translation>这是文件，不是文件夹</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No permission to open the folder</source>
+        <translation>没有打开该文件夹的权限</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No permission to write to the folder</source>
+        <translation>没有写入该文件夹的权限</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Available</source>
+        <translation>可用</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Low disk space: %1 free</source>
+        <translation>磁盘空间不足：剩余 %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Available, %1 free</source>
+        <translation>可用，剩余 %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+60"/>
+        <source>%n shared or category folder(s) not available:</source>
+        <translation>
+            <numerusform>%n 个共享或分类文件夹不可用：</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>A drive or network share is offline.</source>
+        <translation>有驱动器或网络共享处于离线状态。</translation>
+    </message>
+    <message>
+        <location line="+675"/>
         <source>(new address: please enter the key again)</source>
         <translation>（新地址：请重新输入密钥）</translation>
     </message>
@@ -31019,7 +31276,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation type="vanished">此订阅源匹配到的内容归入哪个下载分类。分类决定它们完成后所在的文件夹，并在发布内容完成时才确定 — 因此改变分类的指向，正在进行的下载也会随之改变。</translation>
     </message>
     <message>
-        <location line="-5907"/>
+        <location line="-6064"/>
         <source>Download category:</source>
         <translation>下载分类：</translation>
     </message>
@@ -31104,7 +31361,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>否</translation>
     </message>
     <message>
-        <location line="+5223"/>
+        <location line="+5380"/>
         <source>(new address: please enter the password again)</source>
         <translation>（新地址：请重新输入密码）</translation>
     </message>
@@ -31119,7 +31376,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>（已保存密钥 — 留空则继续使用）</translation>
     </message>
     <message>
-        <location line="-5167"/>
+        <location line="-5324"/>
         <source>At most %1 indexers can be configured.</source>
         <translation>最多可配置 %1 个索引器。</translation>
     </message>
@@ -31440,7 +31697,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation>数据库：无 — 点击“立即更新”下载</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+477"/>
         <source>TCP/UDP</source>
         <translation>TCP/UDP</translation>
     </message>
@@ -31503,7 +31760,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="vanished">同时用于 TCP 和 UDP。必须与 eD2K 端口不同。</translation>
     </message>
     <message>
-        <location line="-4219"/>
+        <location line="-4372"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>监听端口 (TCP/UDP)：</translation>
     </message>
@@ -31698,7 +31955,7 @@ Rehash all shared files now?</source>
         </translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+348"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation>UDP 已在配置文件中禁用 (udpPort: 0)</translation>
     </message>
@@ -31732,14 +31989,14 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">打开路由器页面</translation>
     </message>
     <message>
-        <location line="-10133"/>
-        <location line="+9992"/>
-        <location line="+105"/>
+        <location line="-10301"/>
+        <location line="+10007"/>
+        <location line="+99"/>
         <source>Directories</source>
         <translation>目录</translation>
     </message>
     <message>
-        <location line="-84"/>
+        <location line="-78"/>
         <source>Please enter the incoming folder.</source>
         <translation>请输入下载完成文件夹。</translation>
     </message>
@@ -31790,7 +32047,7 @@ Create it?</source>
         <translation>临时文件夹不能与下载完成文件夹相同。</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+33"/>
         <source>This is a file, not a folder:
 %1</source>
         <translation>这是文件，不是文件夹：
@@ -31804,7 +32061,7 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3920"/>
+        <location line="-3914"/>
         <source>Disabled</source>
         <translation>已禁用</translation>
     </message>
@@ -31876,7 +32133,7 @@ Create it?</source>
         <translation>过滤服务器和客户端局域网 IP</translation>
     </message>
     <message>
-        <location line="-5524"/>
+        <location line="-5539"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>显示更多控件（高级模式控件）</translation>
     </message>
@@ -31999,7 +32256,7 @@ Create it?</source>
         <translation type="vanished">在 eD2K 和 ed3k 上共享种子、Usenet 和网盘下载放在接收文件夹（以及 BitTorrent 下载文件夹）子文件夹中的文件。种子下载完成后才会共享。</translation>
     </message>
     <message>
-        <location line="+1108"/>
+        <location line="+1123"/>
         <source>Rehash All Files...</source>
         <translation>重新计算所有文件的哈希...</translation>
     </message>
@@ -32480,8 +32737,8 @@ News server connections switch over immediately.</source>
 新闻服务器连接会立即切换。</translation>
     </message>
     <message>
-        <location line="-7439"/>
-        <location line="+8117"/>
+        <location line="-7454"/>
+        <location line="+8132"/>
         <source>Web Interface</source>
         <translation>Web 界面</translation>
     </message>
@@ -32554,10 +32811,10 @@ News server connections switch over immediately.</source>
         <translation>恢复默认值</translation>
     </message>
     <message>
-        <location line="-9443"/>
+        <location line="-9458"/>
         <location line="+30"/>
         <location line="+844"/>
-        <location line="+2108"/>
+        <location line="+2123"/>
         <location line="+1168"/>
         <location line="+173"/>
         <location line="+1974"/>
@@ -32567,7 +32824,7 @@ News server connections switch over immediately.</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location line="+605"/>
+        <location line="+758"/>
         <source>Remove %1</source>
         <translation>移除 %1</translation>
     </message>
@@ -32576,7 +32833,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">未完成下载的预览 (eD2K、ed3k、网络来源、BitTorrent)：播放器跳转时，先下载该位置的部分，播放器等待其完成。关闭：按磁盘上的现状播放文件。Usenet 和网盘预览始终获取播放器读取的内容。</translation>
     </message>
     <message>
-        <location line="-8438"/>
+        <location line="-8591"/>
         <source>New eMule Qt version detected</source>
         <translation>检测到新的 eMule Qt 版本</translation>
     </message>
@@ -32683,12 +32940,12 @@ News server connections switch over immediately.</source>
         <translation> 秒</translation>
     </message>
     <message>
-        <location line="-5969"/>
+        <location line="-5984"/>
         <source>Downloads that are receiving data, and the sources sending it, are drawn in bold. A source listed under another file (A4AF) is bold too while it transfers. The connected server and the selected category tab are bold as well.</source>
         <translation>正在接收数据的下载及发送数据的来源以粗体显示。列在其他文件下的来源 (A4AF) 在传输时也以粗体显示。已连接的服务器和选中的分类标签页同样以粗体显示。</translation>
     </message>
     <message>
-        <location line="+1165"/>
+        <location line="+1180"/>
         <source>Rename downloads to the name most sources use</source>
         <translation>将下载重命名为大多数来源使用的名称</translation>
     </message>
@@ -32950,8 +33207,8 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>新建计划</translation>
     </message>
     <message>
-        <location line="-5215"/>
-        <location line="+1804"/>
+        <location line="-5227"/>
+        <location line="+1816"/>
         <location line="+1168"/>
         <location line="+173"/>
         <location line="+2315"/>
@@ -32978,8 +33235,8 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>设置页面 %1 尚未实现。</translation>
     </message>
     <message>
-        <location line="-7215"/>
-        <location line="+7446"/>
+        <location line="-7230"/>
+        <location line="+7461"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>代理</translation>
@@ -35448,7 +35705,7 @@ ED2K 哈希：	%2
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+958"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+964"/>
         <source>Shared Files (0)</source>
         <translation>共享文件 (0)</translation>
     </message>
@@ -35458,13 +35715,13 @@ ED2K 哈希：	%2
     </message>
     <message>
         <location line="-409"/>
-        <location line="+2034"/>
-        <location line="+696"/>
+        <location line="+2028"/>
+        <location line="+740"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
     <message>
-        <location line="-2717"/>
+        <location line="-2755"/>
         <source>Rename...</source>
         <translation>重命名...</translation>
     </message>
@@ -35482,12 +35739,12 @@ ED2K 哈希：	%2
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2702"/>
+        <location line="+2740"/>
         <source>Delete From Disk</source>
         <translation>从磁盘删除</translation>
     </message>
     <message>
-        <location line="-1266"/>
+        <location line="-1304"/>
         <source>Delete File</source>
         <translation>删除文件</translation>
     </message>
@@ -35517,31 +35774,31 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="-1450"/>
-        <location line="+2682"/>
+        <location line="+2720"/>
         <source>Priority (Upload)</source>
         <translation>优先级（上传）</translation>
     </message>
     <message>
-        <location line="-2667"/>
-        <location line="+2684"/>
+        <location line="-2705"/>
+        <location line="+2722"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2683"/>
-        <location line="+2684"/>
+        <location line="-2721"/>
+        <location line="+2722"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2683"/>
-        <location line="+2684"/>
+        <location line="-2721"/>
+        <location line="+2722"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2683"/>
-        <location line="+2684"/>
+        <location line="-2721"/>
+        <location line="+2722"/>
         <source>High</source>
         <translation>高</translation>
     </message>
@@ -35550,19 +35807,19 @@ The file will remain on disk.</source>
         <translation type="vanished">非常高</translation>
     </message>
     <message>
-        <location line="-2681"/>
-        <location line="+2683"/>
+        <location line="-2719"/>
+        <location line="+2721"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="-2629"/>
-        <location line="+2949"/>
+        <location line="-2667"/>
+        <location line="+2990"/>
         <source>Share as ed3k Folder...</source>
         <translation>共享为 ed3k 文件夹...</translation>
     </message>
     <message>
-        <location line="-2934"/>
+        <location line="-2975"/>
         <source>Collection</source>
         <translation>合集</translation>
     </message>
@@ -35607,12 +35864,12 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+42"/>
-        <location line="+2517"/>
+        <location line="+2555"/>
         <source>eD2K Links...</source>
         <translation>eD2K 链接...</translation>
     </message>
     <message>
-        <location line="-2448"/>
+        <location line="-2486"/>
         <source>Find...</source>
         <translation>查找...</translation>
     </message>
@@ -35739,7 +35996,7 @@ The file will remain on disk.</source>
         <translation>无法取消共享该文件</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+654"/>
         <source>Share Directory</source>
         <translation>共享目录</translation>
     </message>
@@ -35750,13 +36007,13 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+23"/>
-        <location line="+706"/>
+        <location line="+750"/>
         <source>Unshare Directory</source>
         <translation>取消共享目录</translation>
     </message>
     <message>
-        <location line="-697"/>
-        <location line="+706"/>
+        <location line="-741"/>
+        <location line="+750"/>
         <source>Unshare with Subdirectories</source>
         <translation>连同子目录一起取消共享</translation>
     </message>
@@ -35765,12 +36022,12 @@ The file will remain on disk.</source>
         <translation type="vanished">发布为 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-638"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>打开文件不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
     <message>
-        <location line="-1262"/>
+        <location line="-1256"/>
         <source>Content</source>
         <translation>内容</translation>
     </message>
@@ -35796,7 +36053,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2684"/>
+        <location line="+2722"/>
         <source>Release</source>
         <translation>发布</translation>
     </message>
@@ -35805,12 +36062,12 @@ The file will remain on disk.</source>
         <translation type="vanished">创建 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="-769"/>
+        <location line="-814"/>
         <source>Publish New Version...</source>
         <translation>发布新版本...</translation>
     </message>
     <message>
-        <location line="-1711"/>
+        <location line="-1704"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>移至匿名 ed3k 密钥...</translation>
     </message>
@@ -35821,13 +36078,13 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1803"/>
-        <location line="+712"/>
+        <location line="+1797"/>
+        <location line="+756"/>
         <source>Create Torrent...</source>
         <translation>创建种子...</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+276"/>
         <source>Remove Torrent &quot;%1&quot; (Keep Files)...</source>
         <translation>移除种子“%1”(保留文件)...</translation>
     </message>
@@ -35842,7 +36099,7 @@ The file will remain on disk.</source>
         <translation>从种子列表中移除该种子并停止做种。文件保留在磁盘上和共享文件中。</translation>
     </message>
     <message>
-        <location line="-2774"/>
+        <location line="-2815"/>
         <source>Add To IRC Clipboard</source>
         <translation>添加到 IRC 剪贴板</translation>
     </message>
@@ -35878,24 +36135,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+119"/>
-        <location line="+2531"/>
+        <location line="+2569"/>
         <source>&amp;Details...</source>
         <translation>详情(&amp;D)...</translation>
     </message>
     <message>
-        <location line="-2524"/>
-        <location line="+2527"/>
+        <location line="-2562"/>
+        <location line="+2565"/>
         <source>Comm&amp;ents...</source>
         <translation>评论(&amp;E)...</translation>
     </message>
     <message>
-        <location line="-2517"/>
-        <location line="+2520"/>
+        <location line="-2555"/>
+        <location line="+2558"/>
         <source>Copy eD2K &amp;Links</source>
         <translation>复制 eD2K 链接(&amp;L)</translation>
     </message>
     <message>
-        <location line="-2437"/>
+        <location line="-2475"/>
         <source>&amp;Web Services</source>
         <translation>Web 服务(&amp;W)</translation>
     </message>
@@ -35930,12 +36187,12 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2664"/>
+        <location line="+2705"/>
         <source>Hashing</source>
         <translation>正在计算哈希</translation>
     </message>
     <message>
-        <location line="-2274"/>
+        <location line="-2315"/>
         <source>Basic Options</source>
         <translation>基本选项</translation>
     </message>
@@ -36053,7 +36310,7 @@ The files will remain on disk.</source>
         <translation>正在显示所选 %2 个文件中前 %1 个的 eD2K 链接。</translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+125"/>
         <source>Retry Failed (%1)</source>
         <translation>重试失败项 (%1)</translation>
     </message>
@@ -36068,12 +36325,22 @@ The files will remain on disk.</source>
         <translation>添加 UNC 共享...</translation>
     </message>
     <message>
-        <location line="+608"/>
+        <location line="+617"/>
+        <source>The drive is not available</source>
+        <translation>驱动器不可用</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The folder is not available</source>
+        <translation>文件夹不可用</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>New subfolders are shared automatically</source>
         <translation>新的子文件夹会自动共享</translation>
     </message>
     <message numerus="yes">
-        <location line="+249"/>
+        <location line="+268"/>
         <source>Share %n file(s) under the anonymous ed3k key from now on?
 
 They are unpublished under the node key first; what the network stored of them there runs out. Other nodes may still remember that this node had them.</source>
@@ -36135,7 +36402,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+17"/>
+        <location line="+15"/>
         <source>Could not share %n dropped file(s)</source>
         <translation>
             <numerusform>无法共享 %n 个拖放的文件</numerusform>
@@ -36147,7 +36414,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>无法共享拖放的文件 (%1)</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+58"/>
         <location line="+10"/>
         <source>Remove Torrent</source>
         <translation>移除种子</translation>
@@ -44258,23 +44525,23 @@ A password is set for this release.</source>
         <translation>地址</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-5111"/>
-        <location line="+4911"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5093"/>
+        <location line="+4893"/>
         <location line="+49"/>
         <location line="+10"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+315"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+290"/>
         <location filename="../src/core/webserver/WebServerBridge.cpp" line="+785"/>
         <source>Session expired — log in again</source>
         <translation>会话已过期 — 请重新登录</translation>
     </message>
     <message>
-        <location line="-4966"/>
+        <location line="-4948"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-272"/>
         <source>Guests cannot add downloads</source>
         <translation>访客无法添加下载</translation>
     </message>
     <message>
-        <location line="+978"/>
+        <location line="+960"/>
         <source>Looking for comments on Kad</source>
         <translation>正在 Kad 上查找评论</translation>
     </message>
@@ -44558,8 +44825,8 @@ A password is set for this release.</source>
         <location line="+43"/>
         <location line="+775"/>
         <location line="+1244"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
-        <location line="+137"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-563"/>
+        <location line="+111"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-97"/>
         <source>Downloading</source>
         <translation>正在下载</translation>
@@ -44569,8 +44836,8 @@ A password is set for this release.</source>
         <location line="+9"/>
         <location line="+42"/>
         <location line="+774"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-136"/>
-        <location line="+137"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-110"/>
+        <location line="+111"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+114"/>
         <source>Paused</source>
         <translation>已暂停</translation>
@@ -44580,8 +44847,8 @@ A password is set for this release.</source>
         <location line="+774"/>
         <location line="+1072"/>
         <location line="+169"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
-        <location line="+137"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-109"/>
+        <location line="+111"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-154"/>
         <source>Complete</source>
         <translation>已完成</translation>
@@ -44589,7 +44856,7 @@ A password is set for this release.</source>
     <message>
         <location line="-2011"/>
         <location line="+771"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-136"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-110"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-331"/>
         <location line="+382"/>
         <source>Failed</source>
@@ -44620,7 +44887,7 @@ A password is set for this release.</source>
         <translation>正在检查</translation>
     </message>
     <message>
-        <location line="-3221"/>
+        <location line="-3203"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-166"/>
         <source>Torrent</source>
         <translation>种子</translation>
@@ -44632,7 +44899,7 @@ A password is set for this release.</source>
         <translation>网页</translation>
     </message>
     <message>
-        <location line="+1051"/>
+        <location line="+1033"/>
         <location filename="../src/core/webserver/WebServerBridge.cpp" line="+13"/>
         <source>Guests cannot change anything.</source>
         <translation>访客无法更改任何内容。</translation>
@@ -44665,7 +44932,7 @@ A password is set for this release.</source>
     <message>
         <location line="+2"/>
         <location line="+155"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+139"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+113"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+135"/>
         <source>Error</source>
         <translation>错误</translation>
@@ -45032,8 +45299,8 @@ A password is set for this release.</source>
         <location line="+463"/>
         <location line="+41"/>
         <location line="+1015"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-620"/>
-        <location line="+139"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-594"/>
+        <location line="+113"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-554"/>
         <location line="+390"/>
         <source>High</source>
@@ -45044,8 +45311,8 @@ A password is set for this release.</source>
         <location line="+458"/>
         <location line="+46"/>
         <location line="+1015"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-140"/>
-        <location line="+139"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-114"/>
+        <location line="+113"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
         <location line="+398"/>
         <source>Low</source>
@@ -45060,8 +45327,8 @@ A password is set for this release.</source>
         <location line="-1520"/>
         <location line="+460"/>
         <location line="+1061"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
-        <location line="+138"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-109"/>
+        <location line="+112"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-369"/>
         <location line="+392"/>
         <source>Normal</source>
@@ -45642,13 +45909,13 @@ Whichever network is idle lends its share to the other.</source>
         <translation>同时搜索</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-897"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-871"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+135"/>
+        <location line="+109"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+679"/>
         <source>Very Low</source>
         <translation>非常低</translation>
@@ -48469,8 +48736,8 @@ Whichever network is idle lends its share to the other.</source>
         <translation>运行时间</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2260"/>
-        <location line="+729"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2242"/>
+        <location line="+711"/>
         <location line="+20"/>
         <location line="+1382"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-358"/>

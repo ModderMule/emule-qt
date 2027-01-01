@@ -37,6 +37,8 @@ enum class NotifierEvent : int {
     /// text: file name: an ed3k download of a root or eD2K hash in decline.txt was added
     /// paused (ed3k declined-records.md §2)
     Ed3kDeclinedAdded = 6,
+    /// text: mount point, drive or share, field 2: [our folders on it]. Once per loss
+    DriveLost        = 7,
 };
 
 enum class IpcMsgType : int {
@@ -213,6 +215,14 @@ enum class IpcMsgType : int {
     /// destFolder/eMuleQt-config-<stamp> on the core's disk (#268). readable: others could read
     /// it there; asked again with allowReadable it is made
     BackupConfig         = 229,
+    /// [folder: string] -> [ok, {folder, version, newer, created: secs, files, bytes, failed, nick,
+    /// parts: [string], missing: [string]}] | [false, error] — what a config backup holds (#371)
+    InspectConfigBackup  = 234,
+    /// [folder: string] -> [ok, {configDir}] | [false, error] — the backup is copied beside the
+    /// live config, then the core restarts and swaps it in at its start (ConfigBackup)
+    RestoreConfig        = 235,
+    /// [] -> [ok, {done: bool, error, undoFolder, files}] — what this core's start did with it
+    GetRestoreResult     = 236,
     SaveSchedules        = 222,  ///< [enabled: bool, schedules: CborArray] — replace all
     ScanImportFolder     = 230,  ///< [folder: string, removeSource: bool] → scan + queue + return jobs
     GetConvertJobs       = 231,  ///< [] → current job list with statuses
@@ -326,9 +336,14 @@ enum class IpcMsgType : int {
     /// hasSubfolders]...], home: string] or [false, error]. Folder pickers and share trees
     /// for a GUI on another host. tree: path and every folder below it (labels empty).
     ListFolders             = 298,
-    /// [paths: [string]] → [ok, [state: int]] one per path: 0 missing, 1 folder, 2 file.
+    /// [paths: [string], details?: bool] → [ok, [state: int]] one per path: 0 missing, 1 folder,
+    /// 2 file, 3 its drive is gone. details: [[state, readable, writable, free: int (-1 unknown)]]
     /// Read on a worker: a sleeping disk answers late, never stalls the core.
     CheckFolders            = 159,
+    /// [dirs: [string]] → [ok, files: int, sensitive: int, listed: [path], cut: bool]: what
+    /// sharing these folders (not their subfolders) would offer, names that look like keys or
+    /// passwords listed (ShareScan)
+    ScanShareFolders        = 168,
     /// [value: string] -> [ok, error, listen: string, addresses: [string], notOwn: bool]
     /// Moves the IPC server to ipc.listenAddress @p value now and saves it; "" only
     /// reports where it listens ("*" = dual stack). notOwn: @p value is no address of this machine.

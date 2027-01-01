@@ -24,6 +24,7 @@
 #include "dialogs/SkinBrowserDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/FileDialogs.h"
 #include "utils/RichTextCopy.h"
 #include "dialogs/ImportDownloadsDialog.h"
@@ -96,6 +97,7 @@
 #include <QDragEnterEvent>
 #include <QActionGroup>
 #include <QAbstractButton>
+#include <QHash>
 #include <QApplication>
 #include <QPushButton>
 #include <QTreeView>
@@ -1959,12 +1961,17 @@ void MainWindow::buildToolsMenu()
         tr("Import Downloads (eM,eD,ON)..."),
         this, &MainWindow::onImportDownloads);
 
-    // #268, extended controls only (declutter switch)
-    if (thePrefs.showExtControls())
+    // #268, #371, extended controls only (declutter switch)
+    if (thePrefs.showExtControls()) {
         m_toolsMenu->addAction(
             skinIcon(QStringLiteral(":/icons/Incoming.ico")),
             tr("Backup Config..."),
             this, &MainWindow::onBackupConfig);
+        m_toolsMenu->addAction(
+            skinIcon(QStringLiteral(":/icons/Convert.ico")),
+            tr("Restore Config..."),
+            this, &MainWindow::onRestoreConfig);
+    }
 
     m_toolsMenu->addAction(
         skinIcon(QStringLiteral(":/icons/IPFilter.ico")),
@@ -2230,9 +2237,154 @@ void MainWindow::requestConfigBackup(const QString& dir, bool allowReadable)
                                 argStr(formatByteSize(m.value(QStringLiteral("bytes")).toInteger())));
         if (const auto failed = m.value(QStringLiteral("failed")).toInteger(); failed > 0)
             text += u'\n' + tr("%1 files could not be copied, see the log.").arg(failed);
-        text += QStringLiteral("\n\n") + tr("To restore: quit eMule Qt and its core, then copy the "
-                                              "folder's contents over the config folder.");
+        text += QStringLiteral("\n\n") + tr("To restore: Tools > Restore Config.");
         AsyncMessageBox::information(self, tr("Backup Config"), text);
+    });
+}
+
+void MainWindow::onRestoreConfig()
+{
+    if (!m_ipc || !m_ipc->isConnected()) {
+        QMessageBox::warning(this, tr("Restore Config"), tr("Not connected to the core."));
+        return;
+    }
+    // the folder backups were made in last
+    const QString dir = FolderPickerDialog::getExistingDirectory(
+        this, m_ipc, QStringLiteral("backupConfig"), tr("Restore Config: the eMuleQt-config-... folder of the backup"),
+        {}, QDir::homePath());
+    if (dir.isEmpty() || !m_ipc->isConnected())
+        return;
+    Ipc::IpcMessage req(Ipc::IpcMsgType::InspectConfigBackup);
+    req.append(dir);
+    m_ipc->sendRequest(std::move(req), [self = QPointer<MainWindow>(this)](const Ipc::IpcMessage& resp) {
+        if (!self || !resp.isValid())
+            return;
+        if (!resp.fieldBool(0)) {
+            AsyncMessageBox::warning(self, tr("Restore Config"),
+                                     tr("This folder cannot be restored: %1").arg(resp.fieldString(1)));
+            return;
+        }
+        self->confirmConfigRestore(resp.fieldMap(1));
+    });
+}
+
+void MainWindow::confirmConfigRestore(const QCborMap& info)
+{
+    const auto text = [&info](QLatin1StringView key) { return info.value(key).toString(); };
+    const auto number = [&info](QLatin1StringView key) { return info.value(key).toInteger(); };
+    const QString folder = text(QLatin1StringView("folder"));
+    const QString version = text(QLatin1StringView("version"));
+
+    const QHash<QString, QString> names{
+        {QStringLiteral("settings"), tr("settings and categories")},
+        {QStringLiteral("identity"), tr("identity keys")},
+        {QStringLiteral("credits"), tr("credits")},
+        {QStringLiteral("knownFiles"), tr("known files")},
+        {QStringLiteral("ed3k"), QStringLiteral("ed3k")},
+        {QStringLiteral("torrents"), tr("torrents")},
+        {QStringLiteral("usenet"), QStringLiteral("Usenet")},
+    };
+    QStringList parts;
+    for (const QCborValue& p : info.value(QLatin1StringView("parts")).toArray())
+        if (const QString name = names.value(p.toString()); !name.isEmpty())
+            parts.append(name);
+
+    QStringList lines{
+        QDir::toNativeSeparators(folder),
+        QString(),
+        tr("Made: %1").arg(epochToDisplayString(number(QLatin1StringView("created")))),
+        tr("eMule Qt version: %1").arg(version.isEmpty() ? tr("unknown") : version),
+        tr("Nick: %1").arg(text(QLatin1StringView("nick"))),
+        tr("%1 files, %2").arg(argStr(number(QLatin1StringView("files"))),
+                               argStr(formatByteSize(number(QLatin1StringView("bytes"))))),
+        tr("Contains: %1").arg(parts.join(QStringLiteral(", "))),
+    };
+    QStringList warnings;
+    if (info.value(QLatin1StringView("newer")).toBool())
+        warnings += tr("It was made by a newer version than the core's: settings this version does not know are lost.");
+    if (const auto failed = number(QLatin1StringView("failed")); failed > 0)
+        warnings += tr("It is incomplete: %1 files could not be copied when it was made.").arg(failed);
+    QStringList missing;
+    for (const QCborValue& m : info.value(QLatin1StringView("missing")).toArray())
+        missing.append(QDir::toNativeSeparators(m.toString()));
+    if (!missing.isEmpty())
+        warnings += tr("Incoming or temp folders of this backup are not there now: %1")
+                        .arg(missing.join(QStringLiteral(", ")));
+    if (!warnings.isEmpty())
+        lines << QString() << tr("Warning:") << warnings;
+    lines << QString()
+          << tr("The core restarts with this config. Everything since the backup (settings, credits, lists) goes "
+                "back to how it was. The current config is kept in a restore-backup folder inside the config "
+                "folder. Files in the incoming and temp folders are not touched, and the connection to the core "
+                "stays as it is set now.");
+
+    // Not exec(): this is an IPC reply (AsyncMessageBox.h)
+    auto* box = new QMessageBox(warnings.isEmpty() ? QMessageBox::Question : QMessageBox::Warning,
+                                tr("Restore Config"), lines.join(u'\n'), QMessageBox::Cancel, this);
+    box->setTextFormat(Qt::PlainText);
+    auto* restore = box->addButton(tr("Restore"), QMessageBox::AcceptRole);
+    box->setDefaultButton(QMessageBox::Cancel);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(restore, &QAbstractButton::clicked, this, [this, folder] { requestConfigRestore(folder); });
+    ModalHost::open(box);
+}
+
+void MainWindow::requestConfigRestore(const QString& folder)
+{
+    if (!m_ipc || !m_ipc->isConnected()) {
+        AsyncMessageBox::warning(this, tr("Restore Config"), tr("Not connected to the core."));
+        return;
+    }
+    StatusBarNotifier::post(tr("Copying the config backup, then the core restarts..."));
+    Ipc::IpcMessage req(Ipc::IpcMsgType::RestoreConfig);
+    req.append(folder);
+    m_ipc->sendRequest(std::move(req), [self = QPointer<MainWindow>(this)](const Ipc::IpcMessage& resp) {
+        if (!self || !resp.isValid())
+            return;
+        if (!resp.fieldBool(0)) {
+            AsyncMessageBox::warning(self, tr("Restore Config"),
+                                     tr("Nothing was restored: %1").arg(resp.fieldString(1)));
+            return;
+        }
+        // One folder for both: the restored uistate.yml and searches are for the next GUI start
+        const QString coreDir = resp.fieldMap(1).value(QStringLiteral("configDir")).toString();
+        if (self->m_ipc->isLocalConnection() && AppConfig::sameDir(coreDir, AppConfig::configDir())) {
+            theUiState.setSavesHeld(true);
+            BackgroundFileWriter::instance().flush();   // queued ones before the core swaps the files
+        }
+        connect(self->m_ipc, &IpcClient::connected, self, &MainWindow::showRestoreResult,
+                static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+    });
+}
+
+void MainWindow::showRestoreResult()
+{
+    if (!m_ipc)
+        return;
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetRestoreResult),
+                       [self = QPointer<MainWindow>(this)](const Ipc::IpcMessage& resp) {
+        if (!self)
+            return;
+        const QCborMap m = resp.fieldMap(1);
+        const QString error = m.value(QStringLiteral("error")).toString();
+        const QString undo = QDir::toNativeSeparators(m.value(QStringLiteral("undoFolder")).toString());
+        if (!resp.isValid() || !resp.fieldBool(0) || !m.value(QStringLiteral("done")).toBool() || !error.isEmpty()) {
+            theUiState.setSavesHeld(false);
+            QString text = tr("The config was not restored: %1")
+                               .arg(error.isEmpty() ? tr("see the log of the core") : error);
+            if (!undo.isEmpty())
+                text += u'\n' + tr("Some files of the previous config are still in %1").arg(undo);
+            AsyncMessageBox::warning(self, tr("Restore Config"), text);
+            return;
+        }
+        QString text = tr("Config restored, %1 files.").arg(m.value(QStringLiteral("files")).toInteger())
+                       + QStringLiteral("\n\n")
+                       + tr("The previous config is in\n%1\nRestore that folder to undo this, or delete it once "
+                            "all is well.").arg(undo);
+        if (theUiState.savesHeld())
+            text += QStringLiteral("\n\n") + tr("Restart eMule Qt to load the restored window layout. Layout "
+                                                 "changes until then are not saved.");
+        AsyncMessageBox::information(self, tr("Restore Config"), text);
     });
 }
 

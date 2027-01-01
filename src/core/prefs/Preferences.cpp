@@ -1645,6 +1645,15 @@ QString Preferences::usenetDirForCategory(int index) const
     return incomingDir();
 }
 
+void Preferences::logCategoryFallback(int index, const QString& usedDir, const QString& name) const
+{
+    const DownloadCategory cat = category(index);
+    if (index <= 0 || cat.incomingPath.isEmpty() || samePath(cat.incomingPath, usedDir))
+        return;
+    logError(QStringLiteral("Category \"%1\": folder %2 is not available, \"%3\" goes to %4")
+                 .arg(cat.displayName(), cat.incomingPath, name, usedDir));
+}
+
 QStringList Preferences::allIncomingDirs() const
 {
     QStringList dirs;
@@ -4813,7 +4822,7 @@ QStringList Preferences::defaultSkippedShareExtensions()
         QStringLiteral(".thumbs.db"),    // Windows thumbnail cache (whole name Thumbs.db)
         QStringLiteral(".ehthumbs.db"),  // Windows Media Center thumbnails
         QStringLiteral(".desktop.ini"),  // Windows folder settings
-    } + defaultSkippedShareFolders();
+    } + defaultSkippedShareFolders() + defaultSkippedSecrets();
 }
 
 QStringList Preferences::defaultSkippedShareFolders()
@@ -4844,6 +4853,20 @@ QStringList Preferences::defaultSkippedShareFolders()
         QStringLiteral(".thumbnails/"),        // Linux thumbnail cache
         QStringLiteral(".stversions/"),        // Syncthing old versions
         QStringLiteral(".sync/"),              // Resilio Sync archive
+    };
+}
+
+QStringList Preferences::defaultSkippedSecrets()
+{
+    // not ".key": also Apple Keynote (isSensitiveName() warns about the unclear ones)
+    return {
+        QStringLiteral(".ssh/"),
+        QStringLiteral(".gnupg/"),
+        QStringLiteral("id_rsa"),
+        QStringLiteral("id_ed25519"),
+        QStringLiteral(".kdbx"),   // KeePass
+        QStringLiteral(".ppk"),    // PuTTY key
+        QStringLiteral(".env"),
     };
 }
 
@@ -6968,8 +6991,11 @@ bool Preferences::load(const QString& filePath)
                 for (const auto& item : exts)
                     list.append(QString::fromStdString(item.as<std::string>("")));
                 // folder entries came later (#335): added once to a list saved before
-                if (f["skippedShareDefaultsRev"].as<int>(1) < 2)
+                const int rev = f["skippedShareDefaultsRev"].as<int>(1);
+                if (rev < 2)
                     list += defaultSkippedShareFolders();
+                if (rev < 3)   // keys and password stores (#371)
+                    list += defaultSkippedSecrets();
                 m_data->skippedShareExtensions = normalizedExtensions(list);
             }
             m_data->archiveRecursiveExtract =
@@ -8915,7 +8941,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     for (const auto& ext : m_data->skippedShareExtensions)
         out << ext.toStdString();
     out << YAML::EndSeq;
-    out << YAML::Key << "skippedShareDefaultsRev" << YAML::Value << 2;
+    out << YAML::Key << "skippedShareDefaultsRev" << YAML::Value << 3;
     out << YAML::Key << "archiveRecursiveExtract" << YAML::Value << m_data->archiveRecursiveExtract;
     out << YAML::EndMap;
 

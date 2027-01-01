@@ -332,6 +332,8 @@ void UiState::scheduleSave()
 
 void UiState::save(const QString& configDir)
 {
+    if (m_savesHeld)
+        return;
     const QString path = configDir + QStringLiteral("/uistate.yml");
 
     YAML::Emitter out;

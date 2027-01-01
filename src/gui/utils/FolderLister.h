@@ -5,6 +5,7 @@
 /// asked over IPC (ListFolders) for one on another host. Never on the GUI thread; a
 /// DiskWaitWatch on ctx or above it hears of every read.
 
+#include "files/ShareScan.h"
 #include "utils/FolderList.h"
 
 #include <QList>
@@ -38,8 +39,17 @@ void tree(IpcClient* ipc, const QString& root, QObject* ctx, std::function<void(
 using States = std::function<void(bool ok, const QList<PathState>& states)>;
 
 /// What each of @p paths is on the core's disk, one state per path, as list().
-/// Not ok: no answer (states empty).
+/// Not ok: no answer (states empty). A connected core is asked, also a local one: it
+/// knows the drives it lost (PathState::Offline).
 void pathStates(IpcClient* ipc, const QStringList& paths, QObject* ctx, States done);
+
+/// pathStates() with access and free space
+void folderStatus(IpcClient* ipc, const QStringList& paths, QObject* ctx,
+                  std::function<void(bool ok, const QList<FolderStatus>& states)> done);
+
+/// What sharing @p dirs would offer, as pathStates()
+void shareScan(IpcClient* ipc, const QStringList& dirs, QObject* ctx,
+               std::function<void(bool ok, const ShareScan& scan)> done);
 
 /// Creates @p paths on this host's disk on a worker; @p done gets the first that
 /// failed, "" when all are there

@@ -379,6 +379,18 @@ void CoreNotifierBridge::onEd3kDeclinedAdded(const QString& name)
     raiseNotifierEvent(Ipc::NotifierEvent::Ed3kDeclinedAdded, name);
 }
 
+void CoreNotifierBridge::onDriveLost(const QString& drive, const QStringList& folders)
+{
+    raiseNotifierEvent(Ipc::NotifierEvent::DriveLost, drive, QCborArray::fromStringList(folders));
+}
+
+void CoreNotifierBridge::onDriveBack(const QString& drive)
+{
+    m_heldEvents.removeIf([&drive](const IpcMessage& m) {
+        return m.fieldInt(0) == static_cast<qint64>(Ipc::NotifierEvent::DriveLost) && m.fieldString(1) == drive;
+    });
+}
+
 void CoreNotifierBridge::raiseNotifierEvent(Ipc::NotifierEvent kind, const QString& text,
                                             const QCborValue& extra)
 {
@@ -388,9 +400,10 @@ void CoreNotifierBridge::raiseNotifierEvent(Ipc::NotifierEvent kind, const QStri
     if (!extra.isUndefined() && !extra.isNull())
         msg.append(extra);
     if (m_ipcServer) {
-        // A port that did not open is still closed when the GUI arrives; the other
-        // events are news of the moment and are not kept.
-        if (kind == Ipc::NotifierEvent::PortBindFailed && !m_ipcServer->hasReadyClient())
+        // A port that did not open is still closed when the GUI arrives, a lost drive
+        // still gone; the other events are news of the moment and are not kept.
+        if ((kind == Ipc::NotifierEvent::PortBindFailed || kind == Ipc::NotifierEvent::DriveLost)
+            && !m_ipcServer->hasReadyClient())
             m_heldEvents.append(msg);
         m_ipcServer->broadcast(msg);
     }
@@ -424,6 +437,10 @@ void CoreNotifierBridge::raiseNotifierEvent(Ipc::NotifierEvent kind, const QStri
         return;   // pop-up only: a mail naming a hidden file is no better place for it
     case Ipc::NotifierEvent::Ed3kDeclinedAdded:
         return;   // pop-up only, like Ed3kAnonExposed
+    case Ipc::NotifierEvent::DriveLost:
+        subject = QStringLiteral("eMule: Drive not available");
+        body = QStringLiteral("Drive or network share not available: %1").arg(text);
+        break;
     }
     if (wanted && thePrefs.notifyEmailEnabled())
         sendEmailNotification(subject, body);

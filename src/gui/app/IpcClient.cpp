@@ -102,6 +102,10 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetSchedules:         return QStringLiteral("GetSchedules");
     case T::SaveSchedules:        return QStringLiteral("SaveSchedules");
     case T::ScanImportFolder:     return QStringLiteral("ScanImportFolder");
+    case T::BackupConfig:         return QStringLiteral("BackupConfig");
+    case T::InspectConfigBackup:  return QStringLiteral("InspectConfigBackup");
+    case T::RestoreConfig:        return QStringLiteral("RestoreConfig");
+    case T::GetRestoreResult:     return QStringLiteral("GetRestoreResult");
     case T::GetConvertJobs:       return QStringLiteral("GetConvertJobs");
     case T::RemoveConvertJob:     return QStringLiteral("RemoveConvertJob");
     case T::RetryConvertJob:      return QStringLiteral("RetryConvertJob");
@@ -119,6 +123,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::MoveDownloads:        return QStringLiteral("MoveDownloads");
     case T::ListFolders:          return QStringLiteral("ListFolders");
     case T::CheckFolders:         return QStringLiteral("CheckFolders");
+    case T::ScanShareFolders:     return QStringLiteral("ScanShareFolders");
     case T::ListenIpcAddress:     return QStringLiteral("ListenIpcAddress");
     case T::DeleteSharedFile:     return QStringLiteral("DeleteSharedFile");
     case T::UnshareFile:          return QStringLiteral("UnshareFile");

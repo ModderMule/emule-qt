@@ -146,12 +146,21 @@ MountPoint mountPointOf(const QString& path)
     return {};
 }
 
+} // namespace
+
 QString mountedVolumeOf(const QString& path)
 {
     return mountPointOf(path).path;
 }
 
-} // namespace
+QStringList mountedVolumes()
+{
+    QStringList out;
+    for (const MountPoint& m : mountPoints())
+        if (!m.path.isEmpty() && m.path != QLatin1String("/"))
+            out << m.path;
+    return out;
+}
 
 QString appDirectory(AppDir dir)
 {

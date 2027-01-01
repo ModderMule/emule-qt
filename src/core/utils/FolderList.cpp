@@ -267,6 +267,25 @@ PathState pathState(const QString& path)
     return info.isDir() ? PathState::Folder : PathState::File;
 }
 
+FolderStatus folderStatus(const QString& path)
+{
+    FolderStatus s;
+    s.state = pathState(path);
+    if (s.state == PathState::Missing && volumeMissing(path))
+        s.state = PathState::Offline;
+    if (s.state != PathState::Folder)
+        return s;
+    const QFileInfo info(path);
+    s.readable = info.isReadable();
+#ifdef Q_OS_UNIX
+    s.readable = s.readable && info.isExecutable();   // listing alone opens nothing
+#endif
+    s.writable = info.isWritable();
+    if (const auto bytes = tryFreeDiskSpace(path))
+        s.free = static_cast<qint64>(*bytes);
+    return s;
+}
+
 QList<FolderEntry> folderRoots()
 {
     QList<FolderEntry> out;
@@ -325,6 +344,42 @@ QStringList visibleSubfolders(const QString& path)
     QStringList out;
     for (const DirName& d : visibleDirs(path))
         out.append(d.path);
+    return out;
+}
+
+QStringList visibleFiles(const QString& path)
+{
+    QStringList out;
+#ifdef Q_OS_UNIX
+    const QByteArray dirPath = QFile::encodeName(path);
+    DIR* dir = opendir(dirPath.constData());
+    if (!dir)
+        return out;
+    while (const dirent* e = readdir(dir)) {
+        if (e->d_name[0] == '.')
+            continue;
+        if (e->d_type != DT_REG) {
+            if (e->d_type != DT_LNK && e->d_type != DT_UNKNOWN)
+                continue;
+            struct stat st {};
+            const QByteArray full = dirPath + '/' + e->d_name;
+            if (stat(full.constData(), &st) != 0 || !S_ISREG(st.st_mode))
+                continue;
+        }
+        QString name = QFile::decodeName(e->d_name);
+#ifdef Q_OS_MACOS
+        name = name.normalized(QString::NormalizationForm_C);
+#endif
+        out.append(name);
+    }
+    closedir(dir);
+#else
+    QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+    while (it.hasNext()) {
+        it.next();
+        out.append(it.fileName());
+    }
+#endif
     return out;
 }
 

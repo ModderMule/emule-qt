@@ -1204,8 +1204,11 @@ void Ed3kDownloads::endCompletion(Entry& e)
 QString Ed3kDownloads::targetOf(const Entry& e)
 {
     QString target = e.info.targetPath;
-    if (target.isEmpty())
-        target = QDir(destDirOf(e.info)).filePath(e.info.name);
+    if (target.isEmpty()) {
+        const QString dir = destDirOf(e.info);
+        thePrefs.logCategoryFallback(e.info.category, dir, e.info.name);
+        target = QDir(dir).filePath(e.info.name);
+    }
     // a target of another machine (an imported .met) that cannot be made here: the incoming dir
     if (!QDir().mkpath(QFileInfo(target).absolutePath()) && !m_incomingDir.isEmpty()) {
         logWarning(QStringLiteral("cannot create the folder of %1: \"%2\" goes to the incoming dir").arg(target, e.info.name));

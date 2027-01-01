@@ -519,6 +519,9 @@
     <ClCompile Include="utils\StorageWatch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\DriveWatch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\BlockFileWriter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -700,6 +703,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="files\SharedDirSet.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="files\ShareScan.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="files\MacDirWatcher.cpp">
@@ -938,6 +944,9 @@
     <ClInclude Include="crypto\AICHHashTree.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <QtMoc Include="utils\DriveWatch.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="crypto\AICHSyncThread.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -1602,6 +1611,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="files\SharedDirSet.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\ShareScan.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\DriveTable.h">

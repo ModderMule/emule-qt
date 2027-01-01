@@ -40,6 +40,7 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+struct SharedDirsEdit;
 class ArchivePreviewLoader;
 class ArchivePreviewPanel;
 struct FolderEntry;
@@ -203,7 +204,11 @@ private:
     /// Content / eD2K tabs, exactly as MFC's EnsureVisible side effect does.
     [[nodiscard]] DetailWalker makeSharedFileWalker(const QString& hash);
     /// @p recursive: folders of @p dirs whose new subfolders are shared from now on
-    void sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive = {});
+    /// Asks first when new folders hold files named like keys or passwords (ShareCheck);
+    /// @p then runs later in any case.
+    void sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive = {},
+                             std::function<void()> then = {});
+    void applyShareDirsEdit(const SharedDirsEdit& edit);
 
     // Models
     SharedFilesModel* m_model = nullptr;
@@ -339,6 +344,7 @@ private:
     /// restart the media/archive scan on every poll.
     QString m_shownContentPath;
     QSet<QString> m_noAccessKeys;              ///< dirKey()s of folders last found gone
+    QSet<QString> m_offlineKeys;               ///< of those: the whole drive is gone
     quint64 m_accessCheck = 0;                 ///< newest folder check; older answers drop
     QTimer* m_accessRecheckTimer = nullptr;    ///< re-asks while a folder is gone (mount comes back)
 
@@ -368,6 +374,8 @@ private:
     /// The shared directories as children of "Shared Directories", nested like MFC.
     void rebuildSharedDirsNode();
     void updateSharedDirTips();
+    /// Path of a folder node and why it is greyed, if it is
+    [[nodiscard]] QString folderTip(const QString& path) const;
     /// Asks which shared/incoming folders are gone (worker or core), then sets icons
     void checkFolderAccess();
     /// The warning overlay on every folder node in m_noAccessKeys

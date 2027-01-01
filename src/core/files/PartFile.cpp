@@ -3292,6 +3292,8 @@ void PartFile::completeFile(bool alreadyVerified)
     const QString incomingDir = m_completionDir.isEmpty()
         ? thePrefs.incomingDirForCategory(static_cast<int>(m_category)) : m_completionDir;
     const QString destPath = incomingDir + u'/' + fileName();
+    if (m_completionDir.isEmpty())
+        thePrefs.logCategoryFallback(static_cast<int>(m_category), incomingDir, fileName());
 
     // Re-read the whole file against its hashes before it is delivered and shared under
     // them — MFC CompleteFile(false), srchybrid/PartFile.cpp:2685-2694. Without a hashset

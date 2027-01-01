@@ -960,6 +960,9 @@
     <ClInclude Include="utils\FolderLister.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\ShareCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="dialogs\RenameFileDialog.h">
       <Filter>Header Files</Filter>
     </ClInclude>

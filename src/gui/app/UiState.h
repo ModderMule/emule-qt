@@ -52,6 +52,11 @@ public:
     /// (e.g. MainWindow::closeEvent) flush the state before the process ends.
     void save();
 
+    /// Nothing is written while on: a config restore brings a uistate.yml of its own, read at
+    /// the next GUI start; the state of this session must not replace it.
+    void setSavesHeld(bool held) { m_savesHeld = held; }
+    [[nodiscard]] bool savesHeld() const { return m_savesHeld; }
+
     /// Write the state a short while after the last change, so a session that
     /// never exits cleanly (crash, kill, logout) still keeps its layout. Called
     /// automatically by every bind* capture; coalesces bursts into one write.
@@ -947,6 +952,7 @@ private:
     QStringList m_mutedIrcChannels;         ///< IRC channels (lower case) muted
     QSet<QString> m_statsTreeExpanded;
     QString m_configDir;   ///< Remembered by load() so save() can run without it.
+    bool m_savesHeld = false;
     std::unique_ptr<QTimer> m_saveTimer;   ///< Debounce for scheduleSave().
 };
 

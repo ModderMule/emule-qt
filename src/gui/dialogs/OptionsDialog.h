@@ -141,6 +141,7 @@ protected:
     /// Capture the active sidebar page on every close path (OK, Cancel, Esc,
     /// window close) so the next open restores it.
     void done(int result) override;
+    void showEvent(QShowEvent* event) override;
 
 private slots:
     void onPageChanged(int row);
@@ -233,6 +234,16 @@ private:
     /// Typed checks now; a local core's folders are looked at (and created) on a
     /// worker, then @p onValid runs. Nothing runs when a check fails.
     void validateDirectories(std::function<void()> onValid);
+    /// Asks when folders new to the share list hold files named like keys or passwords
+    void checkNewSharedDirs(std::function<void()> onValid);
+    /// OK and Apply off while the disk is read for them
+    void setChecking(bool on);
+    /// State line under the folder field @p edit (available, offline, free space)
+    QLabel* addFolderStatus(QLineEdit* edit);
+    /// Directories page: asks the core about its folders; the lines follow
+    void updateFolderStatus();
+    void updateSharedFolderStatus(quint64 check, const QStringList& categoryDirs);
+    void showSharedFolderStatus(const QStringList& gone, bool offline);
     /// OK and Apply: checks, then saves; @p close for OK
     void checkAndSave(bool close);
     /// "Options -> group -> page", plus the disk wait while one lasts
@@ -574,6 +585,10 @@ private:
     QLineEdit* m_incomingDirEdit = nullptr;
     QVBoxLayout* m_tempDirRows = nullptr;   ///< one row per temp folder (MFC: one field, "|")
     QList<QLineEdit*> m_tempDirEdits;
+    QHash<const QLineEdit*, QLabel*> m_folderStatus;   ///< incoming and temp fields
+    QLabel* m_sharedDirsStatus = nullptr;              ///< shared and category folders not there
+    QTimer* m_folderStatusTimer = nullptr;             ///< re-asks while the page shows
+    quint64 m_folderStatusCheck = 0;                   ///< newest question; older answers drop
     QTreeView* m_sharedDirsTree = nullptr;
     FolderTreeModel* m_folderTreeModel = nullptr;   ///< the core's folders, read off the GUI thread
 

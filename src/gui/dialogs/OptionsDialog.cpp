@@ -94,6 +94,7 @@
 #include <QHeaderView>
 #include "utils/OtherFunctions.h"
 #include "utils/ScrollMessageBox.h"
+#include "utils/ShareCheck.h"
 
 #include <QInputDialog>
 #include <QListWidget>
@@ -668,6 +669,12 @@ void OptionsDialog::done(int result)
 // Slots
 // ---------------------------------------------------------------------------
 
+void OptionsDialog::showEvent(QShowEvent* event)
+{
+    RememberedSizeDialog::showEvent(event);
+    m_folderStatusTimer->start(0);
+}
+
 void OptionsDialog::onPageChanged(int page)
 {
     if (!hasPage(page))
@@ -678,6 +685,8 @@ void OptionsDialog::onPageChanged(int page)
     const QString name = m_sidebar->currentItemText();
     m_pageHeader->setText(QStringLiteral("  %1").arg(name));
     updateWindowTitle();
+    if (page == PageDirectories && m_folderStatusTimer)
+        m_folderStatusTimer->start(0);
 }
 
 void OptionsDialog::updateWindowTitle()
@@ -730,11 +739,13 @@ void OptionsDialog::checkAndSave(bool close)
         if (!validateBtPort())
             return;
 #endif
-        saveSettings();
-        if (close)
-            accept();
-        else
-            m_applyBtn->setEnabled(false);
+        checkNewSharedDirs([this, close] {
+            saveSettings();
+            if (close)
+                accept();
+            else
+                m_applyBtn->setEnabled(false);
+        });
     });
 }
 
@@ -2408,7 +2419,9 @@ QWidget* OptionsDialog::createDirectoriesPage()
 
     // --- Incoming Files group ---
     auto* incomingGroup = new QGroupBox(tr("Incoming Files"), page);
-    auto* incomingLayout = new QHBoxLayout(incomingGroup);
+    auto* incomingBox = new QVBoxLayout(incomingGroup);
+    auto* incomingLayout = new QHBoxLayout;
+    incomingBox->addLayout(incomingLayout);
     // Editable like MFC IDC_INCFILES: typed or pasted paths are checked on Apply
     m_incomingDirEdit = new QLineEdit(incomingGroup);
     incomingLayout->addWidget(m_incomingDirEdit);
@@ -2416,6 +2429,7 @@ QWidget* OptionsDialog::createDirectoriesPage()
     incomingBrowseBtn->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
     incomingBrowseBtn->setFixedSize(28, 28);
     incomingLayout->addWidget(incomingBrowseBtn);
+    incomingBox->addWidget(addFolderStatus(m_incomingDirEdit));
     layout->addWidget(incomingGroup);
 
     connect(incomingBrowseBtn, &QPushButton::clicked, this, [this] {
@@ -2497,6 +2511,12 @@ QWidget* OptionsDialog::createDirectoriesPage()
 
     giveListRoom(m_sharedDirsTree, 8);
     sharedLayout->addWidget(m_sharedDirsTree);
+    // a folder that is gone has no row in the tree
+    m_sharedDirsStatus = new QLabel(sharedGroup);
+    m_sharedDirsStatus->setWordWrap(true);
+    m_sharedDirsStatus->setStyleSheet(QStringLiteral("color: %1;").arg(roleColorName(TextRole::Error)));
+    m_sharedDirsStatus->hide();
+    sharedLayout->addWidget(m_sharedDirsStatus);
     layout->addWidget(sharedGroup, 1);  // stretch factor for the tree
 
     // --- Add UNC share button: a core on Windows (MFC IDC_UNCADD) ---
@@ -2519,6 +2539,12 @@ QWidget* OptionsDialog::createDirectoriesPage()
         m_folderTreeModel->reveal(path);
     });
     layout->addWidget(uncBtn, 0, Qt::AlignLeft);
+
+    // typed paths settle first; then every 30 s while the page shows
+    m_folderStatusTimer = new QTimer(this);
+    m_folderStatusTimer->setSingleShot(true);
+    connect(m_folderStatusTimer, &QTimer::timeout, this, &OptionsDialog::updateFolderStatus);
+    connect(m_folderTreeModel, &FolderTreeModel::checksChanged, this, [this] { m_folderStatusTimer->start(500); });
 
     return page;
 }
@@ -10898,15 +10924,9 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
     const auto missingText = [incoming, temp](const QLineEdit* edit) {
         return edit == incoming.edit ? incoming.missing : temp.missing;
     };
-    const auto setChecking = [this](bool on) {
-        m_checking = on;
-        m_okBtn->setEnabled(!on);
-        if (on)
-            m_applyBtn->setEnabled(false);
-    };
     setChecking(true);
     FolderLister::pathStates(nullptr, paths, this,
-        [this, checks, missingText, fail, focus, setChecking, onValid = std::move(onValid)](
+        [this, checks, missingText, fail, focus, onValid = std::move(onValid)](
             bool, const QList<PathState>& states) {
             setChecking(false);
             if (states.size() != checks.size()) {
@@ -10944,7 +10964,7 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
             }
             setChecking(true);
             FolderLister::makeLocalFolders(create, this,
-                [this, checks, fail, setChecking, onValid](const QString& failed) {
+                [this, checks, fail, onValid](const QString& failed) {
                     setChecking(false);
                     if (failed.isEmpty()) {
                         onValid();
@@ -10956,6 +10976,165 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
                          tr("Could not create the folder:\n%1").arg(failed));
                 });
         });
+}
+
+void OptionsDialog::setChecking(bool on)
+{
+    m_checking = on;
+    m_okBtn->setEnabled(!on);
+    if (on)
+        m_applyBtn->setEnabled(false);
+}
+
+void OptionsDialog::checkNewSharedDirs(std::function<void()> onValid)
+{
+    const SharedDirsEdit edit = m_folderTreeModel->sharedDirsEdit();
+    const SharedDirState::DirIndex before(edit.base.value_or(QStringList{}));
+    QStringList added = edit.dirs;
+    added.removeIf([&before](const QString& d) { return before.contains(d); });
+    if (added.isEmpty()) {
+        onValid();
+        return;
+    }
+    setChecking(true);
+    ShareCheck::confirm(m_ipc, this, added, [this, onValid = std::move(onValid)](bool go) {
+        setChecking(false);
+        m_applyBtn->setEnabled(true);
+        if (!isVisible())
+            return;   // cancelled meanwhile
+        if (go)
+            onValid();
+        else
+            selectPage(PageDirectories);
+    });
+}
+
+QLabel* OptionsDialog::addFolderStatus(QLineEdit* edit)
+{
+    auto* label = new QLabel(edit->parentWidget());
+    label->setObjectName(QStringLiteral("folderStatus"));
+    m_folderStatus.insert(edit, label);
+    connect(edit, &QLineEdit::textChanged, label, [this, label] {
+        label->clear();
+        if (m_folderStatusTimer)
+            m_folderStatusTimer->start(500);
+    });
+    return label;
+}
+
+void OptionsDialog::updateFolderStatus()
+{
+    constexpr int kAgainMs = 30'000;
+    if (!isVisible() || m_pages->currentIndex() != PageDirectories)
+        return;   // onPageChanged() starts it again
+    const quint64 check = ++m_folderStatusCheck;
+    m_folderStatusTimer->start(kAgainMs);
+
+    QStringList paths;
+    QList<QPointer<QLabel>> labels;
+    for (const QLineEdit* edit : QList<const QLineEdit*>{m_incomingDirEdit} + QList<const QLineEdit*>(m_tempDirEdits.cbegin(), m_tempDirEdits.cend())) {
+        const QString path = edit->text().trimmed();
+        if (path.isEmpty() || path.startsWith(u'~'))
+            continue;   // "~" is resolved on Apply
+        paths << path;
+        labels << m_folderStatus.value(edit);
+    }
+    FolderLister::folderStatus(m_ipc, paths, this, [this, check, labels](bool ok, const QList<FolderStatus>& states) {
+        if (!ok || check != m_folderStatusCheck)
+            return;
+        constexpr qint64 kLowSpace = 1LL << 30;
+        const qint64 low = std::max<qint64>(kLowSpace, thePrefs.checkDiskspace() ? qint64(thePrefs.minFreeDiskSpace()) : 0);
+        for (qsizetype i = 0; i < labels.size(); ++i) {
+            if (!labels.at(i))
+                continue;
+            const FolderStatus& s = states.at(i);
+            TextRole role = TextRole::Error;
+            QString text;
+            if (s.state == PathState::Offline)
+                text = tr("The drive is not available");
+            else if (s.state == PathState::Missing)
+                text = tr("The folder does not exist");
+            else if (s.state == PathState::File)
+                text = tr("This is a file, not a folder");
+            else if (!s.readable)
+                text = tr("No permission to open the folder");
+            else if (!s.writable)
+                text = tr("No permission to write to the folder");
+            else if (!s.free)
+                text = tr("Available");
+            else if (*s.free < low) {
+                role = TextRole::Caution;
+                text = tr("Low disk space: %1 free").arg(formatByteSize(*s.free));
+            } else
+                text = tr("Available, %1 free").arg(formatByteSize(*s.free));
+            const bool fine = s.state == PathState::Folder && s.readable && s.writable && role == TextRole::Error;
+            labels.at(i)->setStyleSheet(QStringLiteral("color: %1;").arg(fine ? QStringLiteral("gray") : roleColorName(role)));
+            labels.at(i)->setText(text);
+        }
+    });
+
+    if (!m_ipc || !m_ipc->isConnected()) {
+        QStringList dirs;
+        for (const DownloadCategory& cat : thePrefs.categories())
+            dirs << cat.incomingPath;
+        updateSharedFolderStatus(check, dirs);
+        return;
+    }
+    // the categories live in the core only
+    const QPointer<OptionsDialog> self(this);
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetCategories), [self, check](const Ipc::IpcMessage& resp) {
+        if (!self)
+            return;
+        QStringList dirs;
+        if (resp.isValid() && resp.fieldBool(0))
+            for (const QCborValue& v : resp.fieldArray(1))
+                dirs << v.toMap().value(QStringLiteral("incoming")).toString();
+        self->updateSharedFolderStatus(check, dirs);
+    });
+}
+
+void OptionsDialog::updateSharedFolderStatus(quint64 check, const QStringList& categoryDirs)
+{
+    if (check != m_folderStatusCheck)
+        return;
+    QStringList others = sharedDirsChecked() + categoryDirs;
+    others.removeAll(QString());
+    others.removeDuplicates();
+    if (others.isEmpty()) {
+        showSharedFolderStatus({}, false);
+        return;
+    }
+    FolderLister::pathStates(m_ipc, others, this, [this, check, others](bool ok, const QList<PathState>& states) {
+        if (!ok || check != m_folderStatusCheck)
+            return;
+        QStringList gone;
+        bool offline = false;
+        for (qsizetype i = 0; i < others.size(); ++i) {
+            if (states.at(i) == PathState::Folder)
+                continue;
+            gone << QDir::toNativeSeparators(others.at(i));
+            offline = offline || states.at(i) == PathState::Offline;
+        }
+        showSharedFolderStatus(gone, offline);
+    });
+}
+
+void OptionsDialog::showSharedFolderStatus(const QStringList& gone, bool offline)
+{
+    constexpr int kListed = 3;
+    constexpr int kInTip = 30;
+    m_sharedDirsStatus->setVisible(!gone.isEmpty());
+    if (gone.isEmpty())
+        return;
+    QString text = tr("%n shared or category folder(s) not available:", nullptr, int(gone.size()))
+        + u' ' + gone.mid(0, kListed).join(QStringLiteral(", "));
+    if (gone.size() > kListed)
+        text += QStringLiteral(", ...");
+    if (offline)
+        text += u'\n' + tr("A drive or network share is offline.");
+    m_sharedDirsStatus->setTextFormat(Qt::PlainText);
+    m_sharedDirsStatus->setText(text);
+    m_sharedDirsStatus->setToolTip(gone.mid(0, kInTip).join(u'\n'));
 }
 
 // UDP port 0 = off: set only in the config file, no GUI switch. Kept on save.
@@ -11448,6 +11627,8 @@ void OptionsDialog::setTempDirRows(const QStringList& dirs)
         }
         delete row;
     }
+    for (const QLineEdit* edit : std::as_const(m_tempDirEdits))
+        m_folderStatus.remove(edit);
     m_tempDirEdits.clear();
     for (const QString& dir : dirs)
         addTempDirRow(dir);
@@ -11458,20 +11639,21 @@ void OptionsDialog::setTempDirRows(const QStringList& dirs)
 QLineEdit* OptionsDialog::addTempDirRow(const QString& dir)
 {
     auto* parent = m_tempDirRows->parentWidget();
-    auto* row = new QHBoxLayout;
+    auto* row = new QGridLayout;
     auto* edit = new QLineEdit(dir, parent);
-    row->addWidget(edit);
+    row->addWidget(edit, 0, 0);
     auto* browse = new QPushButton(parent);
     browse->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
     browse->setFixedSize(28, 28);
     browse->setToolTip(tr("Select Temporary Directory"));
-    row->addWidget(browse);
+    row->addWidget(browse, 0, 1);
     auto* remove = new QPushButton(parent);
     remove->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
     remove->setFixedSize(28, 28);
     remove->setToolTip(tr("Remove this temporary folder"));
     remove->setObjectName(QStringLiteral("tempDirRemove"));
-    row->addWidget(remove);
+    row->addWidget(remove, 0, 2);
+    row->addWidget(addFolderStatus(edit), 1, 0, 1, 3);
     m_tempDirRows->addLayout(row);
     m_tempDirEdits.append(edit);
 
@@ -11486,6 +11668,7 @@ QLineEdit* OptionsDialog::addTempDirRow(const QString& dir)
         if (m_tempDirEdits.size() < 2)
             return;
         m_tempDirEdits.removeOne(edit);
+        m_folderStatus.remove(edit);
         m_tempDirRows->removeItem(row);
         while (QLayoutItem* w = row->takeAt(0)) {
             if (QWidget* widget = w->widget())

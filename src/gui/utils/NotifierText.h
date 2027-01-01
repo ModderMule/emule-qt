@@ -26,7 +26,8 @@ struct NotifierText {
 
 /// @p total: DownloadAdded: how many were added (arg lists the first few);
 ///           Ed3kAnonExposed: how many files besides arg
-/// @p arg2: Ed3kAnonExposed only, the other networks (empty: eD2K/Kad)
+/// @p arg2: Ed3kAnonExposed: the other networks (empty: eD2K/Kad); DriveLost: our folders
+///          there, '\n' separated (@p total of them, arg2 may list the first few)
 [[nodiscard]] inline NotifierText notifierEventText(Ipc::NotifierEvent kind, const QString& arg,
                                                    qint64 total = 0, const QString& arg2 = {})
 {
@@ -68,6 +69,14 @@ struct NotifierText {
                 QCoreApplication::translate("Notifier", "\"%1\" is in your declined records list. It was added "
                                                         "paused: resume it to download anyway.")
                     .arg(arg)};
+    case Ipc::NotifierEvent::DriveLost: {         // #371: no MFC counterpart
+        QString text = QCoreApplication::translate("Notifier", "%1 is not available. Folders in use there:").arg(arg)
+            + u'\n' + arg2;
+        if (const qint64 listed = arg2.count(u'\n') + 1; total > listed)
+            text += u'\n' + QCoreApplication::translate("Notifier", "... and %n more", nullptr,
+                                                        static_cast<int>(total - listed));
+        return {true, QCoreApplication::translate("Notifier", "Drive not available"), text};
+    }
     }
     return {};
 }

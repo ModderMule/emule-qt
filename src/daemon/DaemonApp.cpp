@@ -164,6 +164,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/BlockFileWriter.h"
 #include "utils/DiskPool.h"
+#include "utils/DriveWatch.h"
 #include "utils/HashReads.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ShutdownFlag.h"
@@ -1898,6 +1899,7 @@ void DaemonApp::stop()
 
     // First: its predicate reads the Usenet session and core queues.
     m_powerManager.reset();
+    m_driveWatch.reset();
 
     stopWebServer();
     // before the core goes: the bridge removes its searches from theApp.searchList
@@ -3470,11 +3472,30 @@ void DaemonApp::watchTempDirs()
     });
 }
 
+void DaemonApp::watchDrives()
+{
+    m_driveWatch = std::make_unique<DriveWatch>([] {
+        QStringList dirs = thePrefs.allIncomingDirs() + thePrefs.tempDirs() + thePrefs.sharedDirs();
+        if (thePrefs.btEnabled())
+            dirs << thePrefs.btDownloadDir();
+        if (thePrefs.usenetEnabled())
+            dirs << thePrefs.usenetTempDir();
+        dirs.removeAll(QString());
+        return dirs;
+    });
+    if (m_notifierBridge) {
+        connect(m_driveWatch.get(), &DriveWatch::lost, m_notifierBridge.get(), &CoreNotifierBridge::onDriveLost);
+        connect(m_driveWatch.get(), &DriveWatch::back, m_notifierBridge.get(), &CoreNotifierBridge::onDriveBack);
+    }
+    m_driveWatch->start();
+}
+
 void DaemonApp::onCoreLoaded()
 {
     logInfo(QStringLiteral("Core loaded — networks starting"));
     startWebServer();
     watchTempDirs();
+    watchDrives();
     s_loadStage.clear();
     // Ahead of the replay: the GUI should drop its "loading" notice before the
     // lists it was waiting for arrive

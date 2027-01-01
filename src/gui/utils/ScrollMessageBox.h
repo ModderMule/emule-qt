@@ -208,6 +208,14 @@ question(QWidget* parent, const QString& title, const QString& text,
     return detail::exec(QMessageBox::Question, parent, title, text, buttons, defaultButton, Qt::PlainText);
 }
 
+/// warning() as plain text, for a list of file names.
+inline QMessageBox::StandardButton
+warningPlain(QWidget* parent, const QString& title, const QString& text,
+             QMessageBox::StandardButtons buttons, QMessageBox::StandardButton defaultButton)
+{
+    return detail::exec(QMessageBox::Warning, parent, title, text, buttons, defaultButton, Qt::PlainText);
+}
+
 /// Non-blocking, OK only: window-modal (non-modal over Options), deletes itself.
 inline void open(QMessageBox::Icon icon, QWidget* parent, const QString& title, const QString& text,
                  Qt::TextFormat format = Qt::AutoText)

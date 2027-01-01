@@ -259,7 +259,9 @@ folder copied into a new `eMuleQt-config-<date>` below it (`folder`, `files`, `b
 `422` when the folder is missing, not writable or inside the config folder or any shared,
 incoming, category or temp folder. The copy holds keys and passwords: it is made readable by its
 owner only, and the call is no MCP tool. Where that is not possible (FAT, exFAT) also `422`, unless
-`allowReadable` is `true`: then anybody with the drive can read them.
+`allowReadable` is `true`: then anybody with the drive can read them. Downloads are never in it, also
+where the incoming or temp folder sits inside the config folder. Restoring is GUI only (Tools › Restore
+Config).
 
 Added for the web pages, open to any API client:
 

@@ -3248,13 +3248,51 @@ private slots:
         Preferences p1;
         QVERIFY(p1.load(file));
         QCOMPARE(p1.skippedShareExtensions(),
-                 QStringList{QStringLiteral(".dctmp")} + Preferences::defaultSkippedShareFolders());
+                 QStringList{QStringLiteral(".dctmp")} + Preferences::defaultSkippedShareFolders()
+                     + Preferences::defaultSkippedSecrets());
         // removed by the user: stays removed
         p1.setSkippedShareExtensions({QStringLiteral(".dctmp")});
         QVERIFY(p1.saveTo(file));
         Preferences p2;
         QVERIFY(p2.load(file));
         QCOMPARE(p2.skippedShareExtensions(), QStringList{QStringLiteral(".dctmp")});
+
+        // saved with the folders, before keys and password stores were added (#371)
+        {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("files:\n  skippedShareExtensions: [.dctmp, .env]\n  skippedShareDefaultsRev: 2\n");
+        }
+        Preferences p3;
+        QVERIFY(p3.load(file));
+        const QStringList now = p3.skippedShareExtensions();
+        QVERIFY(now.contains(QStringLiteral(".ssh/")) && now.contains(QStringLiteral("id_rsa")));
+        QVERIFY(!now.contains(QStringLiteral("@eadir/")));   // the user had removed it
+        QCOMPARE(now.count(QStringLiteral(".env")), 1);
+    }
+
+    void categoryFallback_keepsIncoming()
+    {
+        TempDir tmp;
+        Preferences p;
+        p.load(tmp.filePath(QStringLiteral("none.yaml")));
+        const QString incoming = tmp.filePath(QStringLiteral("in"));
+        const QString own = tmp.filePath(QStringLiteral("cat"));
+        QVERIFY(QDir().mkpath(incoming) && QDir().mkpath(own));
+        p.setIncomingDir(incoming);
+        DownloadCategory all;
+        DownloadCategory cat;
+        cat.title = QStringLiteral("NAS");
+        cat.incomingPath = own;
+        p.setCategories({all, cat});
+        QCOMPARE(p.incomingDirForCategory(1), QDir::cleanPath(own));
+        QVERIFY(QDir(own).removeRecursively());
+        QCOMPARE(p.incomingDirForCategory(1), incoming);
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression(QStringLiteral("NAS.*not available.*film.mkv.*goes to")));
+        p.logCategoryFallback(1, incoming, QStringLiteral("film.mkv"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("goes to")));
+        p.logCategoryFallback(1, own, QStringLiteral("film.mkv"));
+        p.logCategoryFallback(0, incoming, QStringLiteral("film.mkv"));
     }
 
     // -- Validation for new settings ------------------------------------------

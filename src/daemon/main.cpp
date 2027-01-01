@@ -10,6 +10,7 @@
 #include "WinShutdownHandler.h"
 
 #include "app/AppConfig.h"
+#include "app/ConfigBackup.h"
 #include "app/InstallerCopy.h"
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kBootstrap.h"
@@ -392,6 +393,13 @@ int main(int argc, char* argv[])
         }
         return failStart(QStringLiteral("Cannot create the lock file %1 (unknown error).")
                              .arg(QDir::toNativeSeparators(lockPath)));
+    }
+
+    // Tools › Restore Config: the staged backup goes in before anything else reads the folder
+    if (const auto restored = eMule::ConfigBackup::applyPending(configDir)) {
+        eMule::thePrefs.load(prefsPath);
+        if (restored->error.isEmpty())
+            eMule::ConfigBackup::keepConnectionSettings(restored->undoFolder, eMule::thePrefs);
     }
 
     // Windows reserves port blocks at boot (Hyper-V, WSL2, Docker): move off one and

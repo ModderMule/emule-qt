@@ -3328,7 +3328,7 @@ IndexerResultRow indexerRowFromJson(const QJsonObject& r)
 
 void SearchPanel::saveSearches()
 {
-    if (!m_searchesLoaded)
+    if (!m_searchesLoaded || theUiState.savesHeld())   // held: a config restore brought its own
         return;
     const QString path = thePrefs.configDir() + QStringLiteral("/StoredSearches.json");
 

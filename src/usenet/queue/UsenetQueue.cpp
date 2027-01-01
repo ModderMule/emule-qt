@@ -4426,6 +4426,7 @@ void UsenetQueue::beginPostProcessing(ItemRuntime& rt)
     // directory on every call, so an unmounted volume falls back rather than
     // stranding a finished release.
     job.destDir = thePrefs.usenetDirForCategory(rt.item->category);
+    thePrefs.logCategoryFallback(rt.item->category, job.destDir, rt.item->name);
     job.password = rt.item->nzb.password;
     job.extraPasswords = thePrefs.archivePasswords();
     for (auto k = rt.item->keptEntries.cbegin(); k != rt.item->keptEntries.cend(); ++k)

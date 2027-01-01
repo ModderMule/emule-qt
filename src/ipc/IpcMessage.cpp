@@ -258,6 +258,8 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetSchedules:
     case IpcMsgType::GetNetworkInterfaces:
     case IpcMsgType::GetConvertJobs:
+    case IpcMsgType::InspectConfigBackup:
+    case IpcMsgType::GetRestoreResult:
     case IpcMsgType::GetDownloadDetails:
     case IpcMsgType::GetClientDetails:
     case IpcMsgType::GetSharedFileDetails:
@@ -273,6 +275,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetStatsHistory:
     case IpcMsgType::GetCategories:
     case IpcMsgType::GetSharedDirState:
+    case IpcMsgType::ScanShareFolders:
     case IpcMsgType::GetKnownFiles:
     case IpcMsgType::GetIndexers:
     case IpcMsgType::GetIndexerFeeds:

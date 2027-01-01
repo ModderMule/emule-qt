@@ -1807,8 +1807,17 @@ int main(int argc, char* argv[])
             const auto kind = static_cast<NotifierEvent>(msg.fieldInt(0));
             const bool added = kind == NotifierEvent::DownloadAdded;
             const QCborArray exposed = kind == NotifierEvent::Ed3kAnonExposed ? msg.fieldArray(2) : QCborArray();
-            const eMule::NotifierText note = eMule::notifierEventText(
-                kind, msg.fieldString(1), added ? msg.fieldInt(2) : exposed.at(1).toInteger(), exposed.at(0).toString());
+            qint64 total = added ? msg.fieldInt(2) : exposed.at(1).toInteger();
+            QString more = exposed.at(0).toString();
+            if (kind == NotifierEvent::DriveLost) {
+                constexpr qsizetype kFoldersMax = 3;
+                QStringList folders;
+                for (const QCborValue& v : msg.fieldArray(2))
+                    folders << QDir::toNativeSeparators(v.toString());
+                total = folders.size();
+                more = folders.mid(0, kFoldersMax).join(u'\n');
+            }
+            const eMule::NotifierText note = eMule::notifierEventText(kind, msg.fieldString(1), total, more);
             const bool wanted = added ? eMule::thePrefs.notifyOnDownloadAdded()
                               : note.urgent ? eMule::thePrefs.notifyOnUrgent()
                                             : eMule::thePrefs.notifyOnDownloadFinished();

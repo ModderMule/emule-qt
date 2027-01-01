@@ -136,6 +136,9 @@ public slots:
     void onEd3kAnonExposed(const QString& name, const QString& networks, int more);
     /// A download of a declined root (decline.txt) was added paused: an urgent event.
     void onEd3kDeclinedAdded(const QString& name);
+    /// A drive with @p folders of ours went away: an urgent event, once per loss.
+    void onDriveLost(const QString& drive, const QStringList& folders);
+    void onDriveBack(const QString& drive);
 
 private:
     /// Full Kad state snapshot. Built at send time rather than at signal time, so a
@@ -153,7 +156,7 @@ private:
     void watchDiskSpace(PartFile* file);
 
     IpcServer* m_ipcServer;
-    /// Bind failures nobody was connected to see; the first client gets them.
+    /// Bind failures and lost drives nobody was connected to see; the first client gets them.
     QList<Ipc::IpcMessage> m_heldEvents;
     /// Names of downloads added inside the current batch window (capped), and
     /// how many were added in all

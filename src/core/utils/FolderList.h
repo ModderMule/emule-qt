@@ -6,6 +6,7 @@
 /// Blocking disk reads: a NAS folder can take a while.
 
 #include <functional>
+#include <optional>
 
 #include <QList>
 #include <QString>
@@ -32,11 +33,22 @@ struct NetworkShare {
 /// local or unknown @p type.
 [[nodiscard]] NetworkShare networkShare(const QByteArray& type, const QString& source);
 
-/// What a path is on disk (IPC CheckFolders sends the number)
-enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
+/// What a path is on disk (IPC CheckFolders sends the number). Offline: its drive is gone,
+/// only told by folderStatus() and the core
+enum class PathState : int { Missing = 0, Folder = 1, File = 2, Offline = 3 };
 
 /// One stat of @p path; blocks on a sleeping disk
 [[nodiscard]] PathState pathState(const QString& path);
+
+/// A save folder as Options > Directories shows it
+struct FolderStatus {
+    PathState state = PathState::Missing;
+    bool readable = false;
+    bool writable = false;
+    std::optional<qint64> free;   ///< bytes; empty: not known
+};
+/// Blocks on a sleeping disk
+[[nodiscard]] FolderStatus folderStatus(const QString& path);
 
 /// The machine's tops: "/" and browsable mounts on macOS/Linux, drives on Windows. Network
 /// shares last, by server, named by share and tagged with FolderEntry::server.
@@ -57,6 +69,10 @@ enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
 
 /// Paths of the visible, readable folders right below @p path, by name; none is opened
 [[nodiscard]] QStringList visibleSubfolders(const QString& path);
+
+/// Names of the files right in @p path the share scan would look at, unsorted. Not hidden
+/// ones (Windows: hidden too). One directory read, no stat per file
+[[nodiscard]] QStringList visibleFiles(const QString& path);
 
 /// True for a directory on a network filesystem
 [[nodiscard]] bool isOnNetworkShare(const QString& dir);

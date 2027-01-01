@@ -40,6 +40,7 @@
 #include "utils/PanelPoller.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/FolderLister.h"
+#include "utils/ShareCheck.h"
 #include "utils/SharedDirState.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/StringUtils.h"
@@ -285,6 +286,11 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         showFilesCount(0);
         m_hashProgress->reset();
         updateRetryFailedButton();
+    });
+    // a drive went away: its folders are marked now, not at the next recheck
+    connect(m_ipc, &IpcClient::notifierEvent, this, [this](const IpcMessage& msg) {
+        if (msg.fieldInt(0) == static_cast<qint64>(Ipc::NotifierEvent::DriveLost))
+            checkFolderAccess();
     });
     connect(m_ipc, &IpcClient::sharedFileUpdated, this, &SharedFilesPanel::onSharedFilesPushed);
     // batch 15: a file moved key, or hiding moved: the ed3k Key column again
@@ -2556,10 +2562,11 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
             auto dirs = thePrefs.sharedDirs();
             if (!SharedDirState::isSharedDir(dirs, path))
                 dirs.append(path);
-            sendShareDirsUpdate(dirs);
-            if (m_allDirsItem->childCount() == 0)
-                populateFilesystemChildren(m_allDirsItem);
-            m_allDirsItem->setExpanded(true);
+            sendShareDirsUpdate(dirs, {}, [this] {
+                if (m_allDirsItem->childCount() == 0)
+                    populateFilesystemChildren(m_allDirsItem);
+                m_allDirsItem->setExpanded(true);
+            });
         })->setEnabled(m_ipc && m_ipc->isConnected());
         menu.exec(m_folderTree->viewport()->mapToGlobal(pos));
         return;
@@ -2794,10 +2801,24 @@ DetailWalker SharedFilesPanel::makeSharedFileWalker(const QString& hash)
 // Folder share helpers
 // ---------------------------------------------------------------------------
 
-void SharedFilesPanel::sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive)
+void SharedFilesPanel::sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive,
+                                           std::function<void()> then)
 {
     // as a change to the list shown: the core may have added new subfolders since
     const SharedDirsEdit edit{.dirs = dirs, .base = thePrefs.sharedDirs(), .recursive = recursive, .unshared = {}};
+    const SharedDirState::DirIndex before(*edit.base);
+    QStringList added = dirs;
+    added.removeIf([&before](const QString& d) { return before.contains(d); });
+    ShareCheck::confirm(m_ipc, this, added, [this, edit, then = std::move(then)](bool go) {
+        if (go && m_ipc && m_ipc->isConnected())
+            applyShareDirsEdit(edit);
+        if (then)
+            then();
+    });
+}
+
+void SharedFilesPanel::applyShareDirsEdit(const SharedDirsEdit& edit)
+{
     thePrefs.editSharedDirs(edit);
     IpcMessage req(IpcMsgType::SetPreferences);
     req.append(QStringLiteral("sharedDirsEdit"));
@@ -3146,6 +3167,17 @@ void SharedFilesPanel::rebuildSharedDirsNode()
     checkFolderAccess();
 }
 
+QString SharedFilesPanel::folderTip(const QString& path) const
+{
+    QString tip = QDir::toNativeSeparators(SharedDirState::cleanDir(path));
+    const QString key = SharedDirState::dirKey(path);
+    if (m_offlineKeys.contains(key))
+        tip += u'\n' + tr("The drive is not available");
+    else if (m_noAccessKeys.contains(key))
+        tip += u'\n' + tr("The folder is not available");
+    return tip;
+}
+
 void SharedFilesPanel::updateSharedDirTips()
 {
     const SharedDirState::DirIndex recursive(thePrefs.sharedDirsRecursive());
@@ -3155,7 +3187,7 @@ void SharedFilesPanel::updateSharedDirTips()
         for (int i = 0; i < item->childCount(); ++i) {
             QTreeWidgetItem* child = item->child(i);
             const QString path = child->data(0, kRolePath).toString();
-            QString tip = QDir::toNativeSeparators(SharedDirState::cleanDir(path));
+            QString tip = folderTip(path);
             if (recursive.contains(path))
                 tip += u'\n' + tr("New subfolders are shared automatically");
             child->setToolTip(0, tip);
@@ -3179,6 +3211,8 @@ void SharedFilesPanel::checkFolderAccess()
             pending.append(child);
         }
     }
+    if (const QString incoming = thePrefs.incomingDir(); !incoming.isEmpty())
+        paths.append(incoming);   // the Incoming node itself
     paths.removeDuplicates();
     if (paths.isEmpty()) {
         if (m_accessRecheckTimer)
@@ -3191,9 +3225,14 @@ void SharedFilesPanel::checkFolderAccess()
         if (!ok || check != m_accessCheck)
             return;
         m_noAccessKeys.clear();
-        for (qsizetype i = 0; i < paths.size(); ++i)
-            if (states.at(i) != PathState::Folder)
-                m_noAccessKeys.insert(SharedDirState::dirKey(paths.at(i)));
+        m_offlineKeys.clear();
+        for (qsizetype i = 0; i < paths.size(); ++i) {
+            if (states.at(i) == PathState::Folder)
+                continue;
+            m_noAccessKeys.insert(SharedDirState::dirKey(paths.at(i)));
+            if (states.at(i) == PathState::Offline)
+                m_offlineKeys.insert(SharedDirState::dirKey(paths.at(i)));
+        }
         applyFolderAccess();
         if (!m_accessRecheckTimer)
             return;
@@ -3206,10 +3245,14 @@ void SharedFilesPanel::checkFolderAccess()
 
 void SharedFilesPanel::applyFolderAccess()
 {
-    const auto mark = [this](QTreeWidgetItem* item) {
-        const bool missing = m_noAccessKeys.contains(SharedDirState::dirKey(item->data(0, kRolePath).toString()));
+    const QVariant grey = m_folderTree->palette().brush(QPalette::Disabled, QPalette::Text);
+    const auto markAs = [&grey](QTreeWidgetItem* item, bool missing) {
         // MFC's warning overlay on a folder that is gone
         item->setIcon(0, folderIcon(missing ? QStringLiteral(":/icons/NoAccessFolderOvl.ico") : QString()));
+        item->setData(0, Qt::ForegroundRole, missing ? grey : QVariant());
+    };
+    const auto mark = [this, &markAs](QTreeWidgetItem* item) {
+        markAs(item, m_noAccessKeys.contains(SharedDirState::dirKey(item->data(0, kRolePath).toString())));
     };
     QList<QTreeWidgetItem*> pending{m_sharedDirsItem};
     while (!pending.isEmpty()) {
@@ -3219,8 +3262,16 @@ void SharedFilesPanel::applyFolderAccess()
             pending.append(item->child(i));
         }
     }
-    for (int i = 0; m_incomingItem && i < m_incomingItem->childCount(); ++i)
+    updateSharedDirTips();
+    if (!m_incomingItem)
+        return;
+    for (int i = 0; i < m_incomingItem->childCount(); ++i) {
         mark(m_incomingItem->child(i));
+        m_incomingItem->child(i)->setToolTip(0, folderTip(m_incomingItem->child(i)->data(0, kRolePath).toString()));
+    }
+    const bool gone = m_noAccessKeys.contains(SharedDirState::dirKey(thePrefs.incomingDir()));
+    markAs(m_incomingItem, gone);
+    m_incomingItem->setToolTip(0, gone ? folderTip(thePrefs.incomingDir()) : QString());
 }
 
 QStringList SharedFilesPanel::listedHashes() const
@@ -3519,11 +3570,9 @@ void SharedFilesPanel::shareDroppedPaths(const QList<QUrl>& urls)
     if (files.isEmpty() && dirs.isEmpty())
         return;
 
-    // Folders first: they make single entries for files inside them unneeded (IPC keeps order)
-    if (!dirs.isEmpty())
-        sendShareDirsUpdate(sharedDirs + dirs);
-
-    if (!files.isEmpty()) {
+    const auto shareFiles = [this, files] {
+        if (files.isEmpty() || !m_ipc || !m_ipc->isConnected())
+            return;
         auto failed = std::make_shared<int>(0);
         m_ipc->sendBatchRequest(files, [](const QString& path) {
             IpcMessage req(IpcMsgType::SetFileShared);
@@ -3541,7 +3590,12 @@ void SharedFilesPanel::shareDroppedPaths(const QList<QUrl>& urls)
                 logWarning(tr("Could not share dropped file (%1)").arg(QDir::toNativeSeparators(path)));
             }
         });
-    }
+    };
+    // Folders first: they make single entries for files inside them unneeded (IPC keeps order)
+    if (dirs.isEmpty())
+        shareFiles();
+    else
+        sendShareDirsUpdate(sharedDirs + dirs, {}, shareFiles);
 
     // Show where the drop went, as MFC
     QTreeWidgetItem* show = m_allSharedItem;

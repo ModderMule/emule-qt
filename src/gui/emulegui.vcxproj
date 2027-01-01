@@ -507,6 +507,7 @@
     <ClInclude Include="utils\Ed3kLinkMenu.h" />
     <QtMoc Include="utils\DiskWaitWatch.h" />
     <ClInclude Include="utils\FolderLister.h" />
+    <ClInclude Include="utils\ShareCheck.h" />
     <ClInclude Include="utils\AsyncMessageBox.h" />
     <ClInclude Include="utils\ScrollMessageBox.h" />
     <ClInclude Include="utils\ModalHost.h" />

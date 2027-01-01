@@ -7,6 +7,7 @@
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
+#include "prefs/Preferences.h"
 #include "utils/DiskWaitWatch.h"
 #include "utils/SharedDirState.h"
 
@@ -67,6 +68,31 @@ void askCore(IpcClient* ipc, Ipc::IpcMessage msg, QObject* ctx, std::function<vo
         // later, as promised: callers may be mid-setup
         QMetaObject::invokeMethod(ctx, [answer] { answer(Ipc::IpcMessage{}); }, Qt::QueuedConnection);
     }
+}
+
+/// The core answers for its disk; without one (offline Options) this host's is read
+bool viaCore(const IpcClient* ipc)
+{
+    return remote(ipc) || (ipc && ipc->isConnected());
+}
+
+/// Asks CheckFolders; @p read takes each row. One state per path or not ok.
+template <typename T>
+void checkFolders(IpcClient* ipc, const QStringList& paths, bool details, QObject* ctx,
+                  std::function<T(const QCborValue&)> read, std::function<void(bool, const QList<T>&)> done)
+{
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::CheckFolders);
+    msg.append(QCborArray::fromStringList(paths));
+    msg.append(details);
+    askCore(ipc, std::move(msg), ctx, [n = paths.size(), read, done](const Ipc::IpcMessage& resp) {
+        QList<T> states;
+        const QCborArray arr = resp.isValid() && resp.fieldBool(0) ? resp.fieldArray(1) : QCborArray{};
+        const bool ok = arr.size() == n;
+        if (ok)
+            for (const QCborValue& v : arr)
+                states.append(read(v));
+        done(ok, states);
+    });
 }
 
 struct ListResult {
@@ -131,7 +157,7 @@ void tree(IpcClient* ipc, const QString& root, QObject* ctx, std::function<void(
 
 void pathStates(IpcClient* ipc, const QStringList& paths, QObject* ctx, States done)
 {
-    if (!remote(ipc)) {
+    if (!viaCore(ipc)) {
         runOffThread(
             ctx,
             [paths] {
@@ -144,21 +170,59 @@ void pathStates(IpcClient* ipc, const QStringList& paths, QObject* ctx, States d
             [done = std::move(done)](const QList<PathState>& states) { done(true, states); });
         return;
     }
-    QCborArray list;
-    for (const QString& p : paths)
-        list.append(p);
-    Ipc::IpcMessage msg(Ipc::IpcMsgType::CheckFolders);
-    msg.append(list);
-    askCore(ipc, std::move(msg), ctx, [n = paths.size(), done = std::move(done)](const Ipc::IpcMessage& resp) {
-        QList<PathState> states;
-        const QCborArray arr = resp.isValid() && resp.fieldBool(0) ? resp.fieldArray(1) : QCborArray{};
-        if (arr.size() != n) {
-            done(false, {});   // an older core, or no core
-            return;
+    checkFolders<PathState>(ipc, paths, false, ctx,
+                            [](const QCborValue& v) { return static_cast<PathState>(v.toInteger()); }, std::move(done));
+}
+
+void folderStatus(IpcClient* ipc, const QStringList& paths, QObject* ctx,
+                  std::function<void(bool, const QList<FolderStatus>&)> done)
+{
+    if (!viaCore(ipc)) {
+        runOffThread(
+            ctx,
+            [paths] {
+                QList<FolderStatus> states;
+                for (const QString& p : paths)
+                    states.append(eMule::folderStatus(p));
+                return states;
+            },
+            [done = std::move(done)](const QList<FolderStatus>& states) { done(true, states); });
+        return;
+    }
+    checkFolders<FolderStatus>(ipc, paths, true, ctx, [](const QCborValue& v) {
+        const QCborArray r = v.toArray();
+        FolderStatus s{static_cast<PathState>(r.at(0).toInteger()), r.at(1).toBool(), r.at(2).toBool(), {}};
+        if (const qint64 free = r.at(3).toInteger(-1); free >= 0)
+            s.free = free;
+        return s;
+    }, std::move(done));
+}
+
+void shareScan(IpcClient* ipc, const QStringList& dirs, QObject* ctx,
+               std::function<void(bool, const ShareScan&)> done)
+{
+    if (!viaCore(ipc)) {
+        runOffThread(
+            ctx,
+            [dirs, skipped = thePrefs.skippedShareExtensions(), configDir = thePrefs.configDir()] {
+                return scanShareFolders(dirs, skipped, configDir);
+            },
+            [done = std::move(done)](const ShareScan& scan) { done(true, scan); });
+        return;
+    }
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::ScanShareFolders);
+    msg.append(QCborArray::fromStringList(dirs));
+    askCore(ipc, std::move(msg), ctx, [done = std::move(done)](const Ipc::IpcMessage& resp) {
+        ShareScan scan;
+        const bool ok = resp.isValid() && resp.fieldBool(0);
+        if (ok) {
+            scan.files = static_cast<int>(resp.fieldInt(1));
+            scan.sensitive = static_cast<int>(resp.fieldInt(2));
+            for (const QCborValue& v : resp.fieldArray(3))
+                scan.listed << v.toString();
+            scan.cut = resp.fieldBool(4);
         }
-        for (const QCborValue& v : arr)
-            states.append(static_cast<PathState>(v.toInteger()));
-        done(true, states);
+        done(ok, scan);
     });
 }
 

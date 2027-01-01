@@ -366,8 +366,14 @@ AddPlace placeOf(int category, const QString& name, const QString& savePath)
     out.ownRoot = savePath.isEmpty();
     if (out.savePath.isEmpty() && out.category > 0) {
         // a folder of its own only; none or gone = the BitTorrent download dir
-        if (const QString dir = thePrefs.category(out.category).incomingPath; !dir.isEmpty() && QDir(dir).exists())
-            out.savePath = dir;
+        if (const QString dir = thePrefs.category(out.category).incomingPath; !dir.isEmpty()) {
+            if (QDir(dir).exists())
+                out.savePath = dir;
+            else
+                thePrefs.logCategoryFallback(out.category, thePrefs.btDownloadDir().isEmpty() ? thePrefs.incomingDir()
+                                                                                            : thePrefs.btDownloadDir(),
+                                             name);
+        }
     }
     return out;
 }

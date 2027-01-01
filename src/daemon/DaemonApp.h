@@ -34,6 +34,7 @@ class KnownFile;
 class BandwidthCoordinator;
 class ScheduleNetworkBridge;
 class CompletionRunner;
+class DriveWatch;
 class UsenetRetryGrabber;
 class CoreSession;
 class IpcListenWatch;
@@ -121,6 +122,8 @@ public:
 
     /// Access the singleton instance (set during start, cleared on stop).
     [[nodiscard]] static DaemonApp* instance() { return s_instance; }
+    /// Null until the core is loaded
+    [[nodiscard]] const DriveWatch* driveWatch() const { return m_driveWatch.get(); }
 
     /// Access the core session (nullptr if not started).
     [[nodiscard]] CoreSession* coreSession() const { return m_coreSession.get(); }
@@ -175,6 +178,8 @@ private:
     /// temp dirs gone at load (disk unplugged): looked for each minute, their downloads
     /// (eD2K, ed3k, hoster) taken up once back
     void watchTempDirs();
+    /// One notice per drive that goes away with folders of ours on it
+    void watchDrives();
     /// The first start wizard is done: start ed3k, BT, Usenet and hosters as it chose.
     void releaseEngines();
     /// --autoupdate: create and start the AutoUpdater.
@@ -274,6 +279,7 @@ private:
     QTimer* m_tempDirWatch = nullptr;
     QSet<QString> m_tempDirsGone;   ///< temp dirs missing at the last look
     bool m_tempDirLooking = false;
+    std::unique_ptr<DriveWatch> m_driveWatch;
     /// Declared before m_webServer so the server that points at it dies first.
     std::unique_ptr<DaemonUsenetWebBackend> m_usenetWebBackend;
 #ifdef EMULE_HAVE_BITTORRENT

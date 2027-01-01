@@ -1,9 +1,10 @@
 /// @file tst_ConfigBackup.cpp
-/// @brief ConfigBackup (#268) and BackgroundFileWriter's .bak keeping (#264).
+/// @brief ConfigBackup (#268, restore #371) and BackgroundFileWriter's .bak keeping (#264).
 
 #include "TestHelpers.h"
 
 #include "app/ConfigBackup.h"
+#include "prefs/Preferences.h"
 #include "utils/OwnerOnly.h"
 #include "utils/BackgroundFileWriter.h"
 
@@ -31,6 +32,33 @@ QByteArray slurp(const QString& path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+/// A profile with settings of its own; Incoming and Temp inside it, as with --config
+void makeProfile(const QString& dir, const QString& nick, uint16 ipcPort, const QString& token)
+{
+    Preferences p;
+    QVERIFY(p.load(dir + QStringLiteral("/preferences.yml")));
+    p.setNick(nick);
+    p.setIpcPort(ipcPort);
+    p.setIpcTokens({token});
+    p.setIncomingDir(dir + QStringLiteral("/Incoming"));
+    p.setTempDirs({dir + QStringLiteral("/Temp")});
+    QVERIFY(p.save());
+    QDir().mkpath(dir + QStringLiteral("/Incoming"));
+    QDir().mkpath(dir + QStringLiteral("/Temp"));
+    BackgroundFileWriter::instance().flush();
+}
+
+QString nickIn(const QString& dir)
+{
+    Preferences p;
+    return p.peek(dir + QStringLiteral("/preferences.yml")) ? p.nick() : QString();
+}
+
+QStringList restoreFolders(const QString& dir)
+{
+    return QDir(dir).entryList({QStringLiteral("restore-*")}, QDir::Dirs);
+}
+
 } // namespace
 
 class tst_ConfigBackup : public QObject {
@@ -44,6 +72,12 @@ private slots:
     void refusesAFolderItCannotClose();
     void refusesAMissingFolder();
     void skipRules();
+    void leavesDownloadsInsideTheConfigAlone();
+    void inspectTellsWhatIsInIt();
+    void inspectRefusesWhatIsNoBackup();
+    void restoreSwapsTheProfileAndCanBeUndone();
+    void restoreFinishesAfterACrash();
+    void aFailedSwapIsUndone();
     void saveKeepsThePreviousFileAsBak();
     void removeWithBakDropsBoth();
 };
@@ -156,9 +190,182 @@ void tst_ConfigBackup::skipRules()
     QVERIFY(ConfigBackup::skipped(QStringLiteral("emulecored.log.1")));
     QVERIFY(ConfigBackup::skipped(QStringLiteral("Usenet/x.nzbstate.backup")));
     QVERIFY(ConfigBackup::skipped(QStringLiteral("ed3k/resolver/a.jar")));
+    QVERIFY(ConfigBackup::skipped(QStringLiteral("emulecored.running")));
+    QVERIFY(ConfigBackup::skipped(QStringLiteral("restore-backup-20270101-000000/preferences.yml")));
+    QVERIFY(ConfigBackup::skipped(QStringLiteral("eMuleQt-backup.json")));
     QVERIFY(!ConfigBackup::skipped(QStringLiteral("clients.met.bak")));
     QVERIFY(!ConfigBackup::skipped(QStringLiteral("logins.yml")));
     QVERIFY(!ConfigBackup::skipped(QStringLiteral("ed3k/resolver.json")));
+}
+
+void tst_ConfigBackup::leavesDownloadsInsideTheConfigAlone()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    makeProfile(cfg.path(), QStringLiteral("a"), 1111, QStringLiteral("t"));
+    put(cfg.filePath(QStringLiteral("Incoming/film.mkv")), "film");
+    put(cfg.filePath(QStringLiteral("Temp/001.part")), "part");
+    const auto out = ConfigBackup::run(cfg.path(), dest.path(), {cfg.filePath(QStringLiteral("Incoming")),
+                                                                 cfg.filePath(QStringLiteral("Temp"))});
+    QVERIFY(out.has_value());
+    QVERIFY(QFileInfo::exists(out->folder + QStringLiteral("/preferences.yml")));
+    QVERIFY(!QFileInfo::exists(out->folder + QStringLiteral("/Incoming/film.mkv")));
+    QVERIFY(!QFileInfo::exists(out->folder + QStringLiteral("/Temp/001.part")));
+}
+
+void tst_ConfigBackup::inspectTellsWhatIsInIt()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    makeProfile(cfg.path(), QStringLiteral("nicky"), 1111, QStringLiteral("t"));
+    put(cfg.filePath(QStringLiteral("clients.met")), "c");
+    put(cfg.filePath(QStringLiteral("BT/session.dat")), "s");
+    const auto made = ConfigBackup::run(cfg.path(), dest.path());
+    QVERIFY(made.has_value());
+
+    auto info = ConfigBackup::inspect(made->folder, cfg.path());
+    QVERIFY2(info.has_value(), qPrintable(info ? QString() : info.error()));
+    QCOMPARE(info->nick, QStringLiteral("nicky"));
+    QCOMPARE(info->files, made->files);
+    QCOMPARE(info->bytes, made->bytes);
+    QVERIFY(!info->version.isEmpty());
+    QVERIFY(!info->newer);
+    QVERIFY(qAbs(info->created.secsTo(QDateTime::currentDateTime())) < 60);
+    QCOMPARE(info->parts, (QStringList{QStringLiteral("settings"), QStringLiteral("credits"), QStringLiteral("torrents")})
+                              + (info->parts.contains(QStringLiteral("usenet")) ? QStringList{QStringLiteral("usenet")}
+                                                                                : QStringList{}));
+    QVERIFY(info->missingFolders.isEmpty());
+
+    QDir(cfg.filePath(QStringLiteral("Temp"))).removeRecursively();
+    put(made->folder + QStringLiteral("/eMuleQt-backup.json"), R"({"version":"99.0.0","failed":2})");
+    info = ConfigBackup::inspect(made->folder, cfg.path());
+    QVERIFY(info.has_value());
+    QVERIFY(info->newer);
+    QCOMPARE(info->failed, 2);
+    QCOMPARE(info->missingFolders, QStringList{cfg.filePath(QStringLiteral("Temp"))});
+
+    // a hand-made copy of a config folder has no note
+    QFile::remove(made->folder + QStringLiteral("/eMuleQt-backup.json"));
+    info = ConfigBackup::inspect(made->folder, cfg.path());
+    QVERIFY(info.has_value());
+    QVERIFY(info->version.isEmpty());
+    QVERIFY(info->created.isValid());
+}
+
+void tst_ConfigBackup::inspectRefusesWhatIsNoBackup()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir other;
+    makeProfile(cfg.path(), QStringLiteral("a"), 1111, QStringLiteral("t"));
+    QVERIFY(!ConfigBackup::inspect(other.path(), cfg.path()).has_value());
+    QVERIFY(!ConfigBackup::inspect(other.filePath(QStringLiteral("gone")), cfg.path()).has_value());
+    QVERIFY(!ConfigBackup::inspect(cfg.path(), cfg.path()).has_value());
+    put(cfg.filePath(QStringLiteral("sub/preferences.yml")), "nick: x\n");
+    QVERIFY(!ConfigBackup::inspect(cfg.filePath(QStringLiteral("sub")), cfg.path()).has_value());
+    put(other.filePath(QStringLiteral("preferences.yml")), "{ broken: [");
+    QVERIFY(!ConfigBackup::stage(other.path(), cfg.path()).has_value());
+    QVERIFY(restoreFolders(cfg.path()).isEmpty());
+}
+
+void tst_ConfigBackup::restoreSwapsTheProfileAndCanBeUndone()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    makeProfile(cfg.path(), QStringLiteral("old"), 1111, QStringLiteral("token-old"));
+    put(cfg.filePath(QStringLiteral("clients.met")), "credits then");
+    put(cfg.filePath(QStringLiteral("ipc-key.pem")), "key then");
+    const auto made = ConfigBackup::run(cfg.path(), dest.path());
+    QVERIFY(made.has_value());
+
+    makeProfile(cfg.path(), QStringLiteral("new"), 2222, QStringLiteral("token-new"));
+    put(cfg.filePath(QStringLiteral("clients.met")), "credits now");
+    put(cfg.filePath(QStringLiteral("ipc-key.pem")), "key now");
+    put(cfg.filePath(QStringLiteral("Usenet/later.nzb")), "later");
+    put(cfg.filePath(QStringLiteral("Incoming/film.mkv")), "film");
+    put(cfg.filePath(QStringLiteral("Temp/001.part")), "part");
+    put(cfg.filePath(QStringLiteral("emulecored.log")), "log");
+
+    QVERIFY(!ConfigBackup::applyPending(cfg.path()).has_value());   // nothing staged
+    const auto staged = ConfigBackup::stage(made->folder, cfg.path());
+    QVERIFY2(staged.has_value(), qPrintable(staged ? QString() : staged.error()));
+    QCOMPARE(nickIn(cfg.path()), QStringLiteral("new"));   // not before the next start
+
+    auto done = ConfigBackup::applyPending(cfg.path());
+    QVERIFY(done.has_value());
+    QVERIFY2(done->error.isEmpty(), qPrintable(done->error));
+    QVERIFY(ConfigBackup::lastRestore().has_value());
+    QCOMPARE(nickIn(cfg.path()), QStringLiteral("old"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("clients.met"))), QByteArray("credits then"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("ipc-key.pem"))), QByteArray("key now"));
+    QVERIFY(!QFileInfo::exists(cfg.filePath(QStringLiteral("Usenet/later.nzb"))));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("Incoming/film.mkv"))), QByteArray("film"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("Temp/001.part"))), QByteArray("part"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("emulecored.log"))), QByteArray("log"));
+    QVERIFY(isOwnerOnly(done->undoFolder));
+    QCOMPARE(restoreFolders(cfg.path()).size(), 1);   // the undo folder alone
+
+    // the GUI gets back in
+    Preferences p;
+    QVERIFY(p.load(cfg.filePath(QStringLiteral("preferences.yml"))));
+    ConfigBackup::keepConnectionSettings(done->undoFolder, p);
+    QCOMPARE(p.nick(), QStringLiteral("old"));
+    QCOMPARE(p.ipcPort(), uint16(2222));
+    QCOMPARE(p.ipcTokens(), QStringList{QStringLiteral("token-new")});
+
+    // undo: the folder is a backup itself
+    QVERIFY(ConfigBackup::stage(done->undoFolder, cfg.path()).has_value());
+    done = ConfigBackup::applyPending(cfg.path());
+    QVERIFY(done.has_value());
+    QVERIFY2(done->error.isEmpty(), qPrintable(done->error));
+    QCOMPARE(nickIn(cfg.path()), QStringLiteral("new"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("clients.met"))), QByteArray("credits now"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("Usenet/later.nzb"))), QByteArray("later"));
+}
+
+/// Cut off while the new files went in; the start wrote default settings before it came here
+void tst_ConfigBackup::restoreFinishesAfterACrash()
+{
+    QTemporaryDir cfg;
+    const QString undo = cfg.filePath(QStringLiteral("restore-backup-20270101-000000"));
+    const QString ready = cfg.filePath(QStringLiteral("restore-ready-20270101-000000"));
+    makeProfile(undo, QStringLiteral("live"), 2222, QStringLiteral("t"));
+    makeProfile(ready, QStringLiteral("backup"), 1111, QStringLiteral("t"));
+    put(ready + QStringLiteral("/clients.met"), "credits then");
+    put(cfg.filePath(QStringLiteral("server.met")), "in already");
+    makeProfile(cfg.path(), QStringLiteral("defaults"), 3333, QStringLiteral("t"));
+    put(cfg.filePath(QStringLiteral("restore-copying-20270101-000001/x")), "half");
+
+    const auto done = ConfigBackup::applyPending(cfg.path());
+    QVERIFY(done.has_value());
+    QVERIFY2(done->error.isEmpty(), qPrintable(done->error));
+    QCOMPARE(nickIn(cfg.path()), QStringLiteral("backup"));
+    QCOMPARE(nickIn(undo), QStringLiteral("live"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("clients.met"))), QByteArray("credits then"));
+    QCOMPARE(slurp(cfg.filePath(QStringLiteral("server.met"))), QByteArray("in already"));
+    QCOMPARE(restoreFolders(cfg.path()).size(), 1);
+}
+
+void tst_ConfigBackup::aFailedSwapIsUndone()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    makeProfile(cfg.path(), QStringLiteral("old"), 1111, QStringLiteral("t"));
+    put(cfg.filePath(QStringLiteral("zz")), "file then");
+    const auto made = ConfigBackup::run(cfg.path(), dest.path());
+    QVERIFY(made.has_value());
+    makeProfile(cfg.path(), QStringLiteral("new"), 2222, QStringLiteral("t"));
+    QVERIFY(QFile::remove(cfg.filePath(QStringLiteral("zz"))));
+    // a folder with a log in it where the backup has a file: cannot be put in place
+    put(cfg.filePath(QStringLiteral("zz/a.log")), "log");
+    QVERIFY(ConfigBackup::stage(made->folder, cfg.path()).has_value());
+
+    const auto done = ConfigBackup::applyPending(cfg.path());
+    QVERIFY(done.has_value());
+    QVERIFY(!done->error.isEmpty());
+    QVERIFY(done->undoFolder.isEmpty());
+    QCOMPARE(nickIn(cfg.path()), QStringLiteral("new"));
+    QVERIFY(restoreFolders(cfg.path()).isEmpty());
+    QVERIFY(!ConfigBackup::applyPending(cfg.path()).has_value());   // not tried again
 }
 
 void tst_ConfigBackup::saveKeepsThePreviousFileAsBak()

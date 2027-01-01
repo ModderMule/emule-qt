@@ -389,6 +389,12 @@ private slots:
     void onBackupConfig();
     /// Tools › Backup Config into @p dir; asks first where others could read the copy.
     void requestConfigBackup(const QString& dir, bool allowReadable);
+    /// Tools › Restore Config (#371): picks a backup folder on the core's disk, shows what is in it
+    void onRestoreConfig();
+    void confirmConfigRestore(const QCborMap& info);
+    void requestConfigRestore(const QString& folder);
+    /// The core is back after a restore: what its start did
+    void showRestoreResult();
     void onPasteLinks();
     void onSchedulerToggle();
     void onToolbarContextMenu(const QPoint& pos);

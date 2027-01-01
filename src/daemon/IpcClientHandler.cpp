@@ -114,6 +114,8 @@
 #include "prefs/Preferences.h"
 #include "app/ConfigBackup.h"
 #include "utils/DiskPool.h"
+#include "utils/DriveWatch.h"
+#include "files/ShareScan.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/OwnerOnly.h"
 #include "net/Packet.h"
@@ -798,6 +800,9 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::FindLegacyProfiles:   handleFindLegacyProfiles(msg); break;
     case IpcMsgType::ImportLegacyProfile:  handleImportLegacyProfile(msg); break;
     case IpcMsgType::BackupConfig:         handleBackupConfig(msg); break;
+    case IpcMsgType::InspectConfigBackup:  handleInspectConfigBackup(msg); break;
+    case IpcMsgType::RestoreConfig:        handleRestoreConfig(msg); break;
+    case IpcMsgType::GetRestoreResult:     handleGetRestoreResult(msg); break;
     case IpcMsgType::RemoveConvertJob:     handleRemoveConvertJob(msg); break;
     case IpcMsgType::RetryConvertJob:      handleRetryConvertJob(msg); break;
     case IpcMsgType::StopDownload:         handleStopDownload(msg); break;
@@ -819,6 +824,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::BrowseDirectory:      handleBrowseDirectory(msg); break;
     case IpcMsgType::ListFolders:          handleListFolders(msg); break;
     case IpcMsgType::CheckFolders:         handleCheckFolders(msg); break;
+    case IpcMsgType::ScanShareFolders:     handleScanShareFolders(msg); break;
     case IpcMsgType::ListenIpcAddress:     handleListenIpcAddress(msg); break;
     case IpcMsgType::GetSharedDirState:    handleGetSharedDirState(msg); break;
     case IpcMsgType::GetCategories:        handleGetCategories(msg); break;
@@ -4049,6 +4055,61 @@ void IpcClientHandler::handleBackupConfig(const IpcMessage& msg)
 }
 
 // ---------------------------------------------------------------------------
+// handleInspectConfigBackup / handleRestoreConfig / handleGetRestoreResult (#371)
+// ---------------------------------------------------------------------------
+
+void IpcClientHandler::handleInspectConfigBackup(const IpcMessage& msg)
+{
+    ops::inspectConfigBackup(msg.fieldString(0), this,
+                             [this, seqId = msg.seqId()](const std::expected<ConfigBackupInfo, QString>& info) {
+        if (!info) {
+            sendMessage(IpcMessage::makeResult(seqId, false, info.error()));
+            return;
+        }
+        sendMessage(IpcMessage::makeResult(seqId, true,
+            QCborMap{{QStringLiteral("folder"), info->folder},
+                     {QStringLiteral("version"), info->version},
+                     {QStringLiteral("newer"), info->newer},
+                     {QStringLiteral("created"), info->created.toSecsSinceEpoch()},
+                     {QStringLiteral("files"), info->files},
+                     {QStringLiteral("bytes"), static_cast<qint64>(info->bytes)},
+                     {QStringLiteral("failed"), info->failed},
+                     {QStringLiteral("nick"), info->nick},
+                     {QStringLiteral("parts"), QCborArray::fromStringList(info->parts)},
+                     {QStringLiteral("missing"), QCborArray::fromStringList(info->missingFolders)}}));
+    });
+}
+
+void IpcClientHandler::handleRestoreConfig(const IpcMessage& msg)
+{
+    logInfo(QStringLiteral("Config restore from %1 requested").arg(msg.fieldString(0)));
+    ops::stageConfigRestore(msg.fieldString(0),
+                            [self = QPointer(this), seqId = msg.seqId()](const QString& error) {
+        if (!error.isEmpty()) {
+            logWarning(QStringLiteral("Config restore: %1").arg(error));
+            if (self)
+                self->sendMessage(IpcMessage::makeResult(seqId, false, error));
+            return;
+        }
+        if (self)
+            self->sendMessage(IpcMessage::makeResult(
+                seqId, true, QCborMap{{QStringLiteral("configDir"), thePrefs.configDir()}}));
+        DaemonApp::requestRestart();
+    });
+}
+
+void IpcClientHandler::handleGetRestoreResult(const IpcMessage& msg)
+{
+    const auto done = ConfigBackup::lastRestore();
+    const ConfigRestoreResult r = done.value_or(ConfigRestoreResult{});
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true,
+                                       QCborMap{{QStringLiteral("done"), done.has_value()},
+                                                {QStringLiteral("error"), r.error},
+                                                {QStringLiteral("undoFolder"), r.undoFolder},
+                                                {QStringLiteral("files"), r.files}}));
+}
+
+// ---------------------------------------------------------------------------
 // handleGetConvertJobs — return snapshot of all conversion jobs
 // ---------------------------------------------------------------------------
 
@@ -4651,16 +4712,59 @@ void IpcClientHandler::handleCheckFolders(const IpcMessage& msg)
     QStringList paths;
     for (const QCborValue& v : msg.fieldArray(0))
         paths.append(v.toString());
+    const bool details = msg.fieldBool(1);
+    // on a lost drive: known, and a stat may hang
+    QSet<QString> lost;
+    if (const auto* daemon = DaemonApp::instance(); daemon && daemon->driveWatch())
+        for (const QString& p : std::as_const(paths))
+            if (daemon->driveWatch()->isLost(p))
+                lost.insert(p);
     const QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
     // off the core thread: a sleeping disk takes seconds
-    diskPool().start([self, seqId, paths] {
+    diskPool().start([self, seqId, paths, details, lost] {
         QCborArray states;
-        for (const QString& p : paths)
-            states.append(static_cast<int>(pathState(p)));
+        for (const QString& p : paths) {
+            FolderStatus s;
+            if (lost.contains(p))
+                s.state = PathState::Offline;
+            else if (details)
+                s = folderStatus(p);
+            else if (s.state = pathState(p); s.state == PathState::Missing && volumeMissing(p))
+                s.state = PathState::Offline;
+            if (details)
+                states.append(QCborArray{static_cast<int>(s.state), s.readable, s.writable, s.free.value_or(-1)});
+            else
+                states.append(static_cast<int>(s.state));
+        }
         postToMainThread([self, seqId, states = std::move(states)] {
             if (self)
                 self->sendMessage(IpcMessage::makeResult(seqId, true, states));
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// handleScanShareFolders — file count and suspicious names, before folders are shared
+// ---------------------------------------------------------------------------
+
+void IpcClientHandler::handleScanShareFolders(const IpcMessage& msg)
+{
+    QStringList dirs;
+    for (const QCborValue& v : msg.fieldArray(0))
+        dirs.append(v.toString());
+    const QPointer<IpcClientHandler> self(this);
+    const int seqId = msg.seqId();
+    diskPool().start([self, seqId, dirs, skipped = thePrefs.skippedShareExtensions(), configDir = thePrefs.configDir()] {
+        const ShareScan scan = scanShareFolders(dirs, skipped, configDir);
+        postToMainThread([self, seqId, scan] {
+            if (!self)
+                return;
+            IpcMessage resp = IpcMessage::makeResult(seqId, true, scan.files);
+            resp.append(static_cast<qint64>(scan.sensitive));
+            resp.append(QCborArray::fromStringList(scan.listed));
+            resp.append(scan.cut);
+            self->sendMessage(resp);
         });
     });
 }
