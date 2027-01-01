@@ -473,7 +473,7 @@ Source tst_BtRoots::make(const QString& file, quint32 seed, lt::create_flags_t f
     if (!second.isEmpty()) {   // its pieces, in the torrent's file order
         out.data.clear();
         for (const lt::file_index_t i : ti->layout().file_range()) {
-            const QString inner = QString::fromStdString(ti->layout().file_path(i));
+            const QString inner = QDir::fromNativeSeparators(QString::fromStdString(ti->layout().file_path(i)));
             out.data += get(root + u'/' + inner);
             out.files << inner.section(u'/', 1);
         }
