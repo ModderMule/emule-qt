@@ -11,6 +11,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -77,6 +78,7 @@ void TestFolderWatch::driveByName()
 #ifdef Q_OS_WIN
     QCOMPARE(DriveWatch::driveByName(QStringLiteral("d:/media/x")), QStringLiteral("D:/"));
     QCOMPARE(DriveWatch::driveByName(QStringLiteral("\\\\nas\\media\\x")), QStringLiteral("//nas/media"));
+    QCOMPARE(DriveWatch::driveByName(QStringLiteral("//NAS/Media/y")), QStringLiteral("//nas/media"));
 #else
     QCOMPARE(DriveWatch::driveByName(QStringLiteral("/Volumes/WD/x/y")), QStringLiteral("/Volumes/WD"));
     QCOMPARE(DriveWatch::driveByName(QStringLiteral("/mnt/nas/x")), QStringLiteral("/mnt/nas"));
@@ -93,7 +95,8 @@ void TestFolderWatch::oneNoticePerLostDrive()
                            onDrive(QStringLiteral("share/sub")), QDir::homePath()};
     });
     auto gone = std::make_shared<std::atomic_bool>(true);
-    watch.setProbeForTests([gone](const QString&, const QString&) { return bool(*gone); });
+    // on Windows the home folder is on a drive too: that one stays
+    watch.setProbeForTests([gone](const QString& folder, const QString&) { return *gone && folder.startsWith(kDrive); });
     watch.setTimesForTests(1, 60'000);
     QSignalSpy lost(&watch, &DriveWatch::lost);
     QSignalSpy back(&watch, &DriveWatch::back);
@@ -219,6 +222,17 @@ void TestFolderWatch::folderStatusOfThisDisk()
     QCOMPARE(folderStatus(dir.filePath(QStringLiteral("gone"))).state, PathState::Missing);
 #ifdef Q_OS_MACOS
     QCOMPARE(folderStatus(QStringLiteral("/Volumes/EmuleTestDrive/x")).state, PathState::Offline);
+#endif
+#ifdef Q_OS_WIN
+    const QString denied = dir.filePath(QStringLiteral("denied"));
+    QDir().mkpath(denied);
+    const QString native = QDir::toNativeSeparators(denied);
+    const QString everyone = QStringLiteral("*S-1-1-0");
+    QCOMPARE(QProcess::execute(QStringLiteral("icacls"), {native, QStringLiteral("/deny"), everyone + QStringLiteral(":(WD)")}), 0);
+    const FolderStatus noWrite = folderStatus(denied);
+    QCOMPARE(QProcess::execute(QStringLiteral("icacls"), {native, QStringLiteral("/remove:d"), everyone}), 0);
+    QVERIFY(noWrite.readable && !noWrite.writable);
+    QVERIFY(folderStatus(denied).writable);
 #endif
 #ifdef Q_OS_UNIX
     if (geteuid() == 0)
