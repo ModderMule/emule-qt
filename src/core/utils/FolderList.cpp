@@ -275,12 +275,8 @@ FolderStatus folderStatus(const QString& path)
         s.state = PathState::Offline;
     if (s.state != PathState::Folder)
         return s;
-    const QFileInfo info(path);
-    s.readable = info.isReadable();
-#ifdef Q_OS_UNIX
-    s.readable = s.readable && info.isExecutable();   // listing alone opens nothing
-#endif
-    s.writable = info.isWritable();
+    s.readable = folderReadable(path);
+    s.writable = folderWritable(path);
     if (const auto bytes = tryFreeDiskSpace(path))
         s.free = static_cast<qint64>(*bytes);
     return s;

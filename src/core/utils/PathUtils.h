@@ -129,6 +129,11 @@ struct CachedFreeSpace {
 /// /mnt/X), a drive letter or share missing. A folder not made yet on a present volume is not.
 [[nodiscard]] bool volumeMissing(const QString& path);
 
+/// May files be listed / made in the folder @p dir? Nothing is written. Windows: asks the
+/// disk, QFileInfo knows no NTFS or share permissions there.
+[[nodiscard]] bool folderReadable(const QString& dir);
+[[nodiscard]] bool folderWritable(const QString& dir);
+
 /// QStorageInfo::rootPath() of @p dir, cached per path for the process, any thread.
 /// QStorageInfo stats every path element (canonicalFilePath): seconds on a busy
 /// or sleeping disk, so the main thread asks this instead (report 39). Empty when

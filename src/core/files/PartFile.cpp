@@ -4084,7 +4084,7 @@ CompletionFailure FileMoveThread::classifyFailure(const QString& destPath, qint6
         return CompletionFailure::NameTooLong;
 
     const QFileInfo dir(QFileInfo(destPath).absolutePath());
-    if (!dir.isDir() || !dir.isWritable())
+    if (!folderWritable(dir.filePath()))
         return CompletionFailure::CannotWrite;
 
     // Not volume.isReadOnly(): macOS reports the sealed root for firmlinked dirs

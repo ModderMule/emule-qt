@@ -97,7 +97,7 @@ QString DriveWatch::driveByName(const QString& folder)
     const QString path = SharedDirState::cleanDir(folder);
 #ifdef Q_OS_WIN
     if (const QString share = uncShareRoot(path); !share.isEmpty())
-        return share;
+        return share.toLower();   // names ignore case: one share, one drive
     if (path.size() >= 2 && isDriveRoot(path.left(2)))
         return path.left(2).toUpper() + u'/';
     return {};

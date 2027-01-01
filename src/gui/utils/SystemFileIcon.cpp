@@ -5,9 +5,15 @@
 
 #include <QImage>
 #include <QPixmap>
+#include <QScopeGuard>
 
 #if defined(Q_OS_WIN)
-#include <shlobj.h>
+#include <windows.h>
+#include <objbase.h>    // these two: not in windows.h with WIN32_LEAN_AND_MEAN
+#include <shellapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "ole32.lib")
+#endif
 #elif defined(Q_OS_MACOS)
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreServices/CoreServices.h>
@@ -26,7 +32,7 @@ namespace {
 /// By attributes only, as MFC: the shell looks at the extension, not for the file
 bool shellInfo(const QString& ext, UINT flags, SHFILEINFOW& info)
 {
-    const std::wstring name = (QStringLiteral("x.") + ext).toStdWString();
+    const std::wstring name = QString(QStringLiteral("x.") + ext).toStdWString();
     return SHGetFileInfoW(name.c_str(), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
                           SHGFI_USEFILEATTRIBUTES | flags) != 0;
 }
@@ -35,6 +41,13 @@ bool shellInfo(const QString& ext, UINT flags, SHFILEINFOW& info)
 
 QIcon systemIconForExtension(const QString& ext)
 {
+    // SHGetFileInfo needs COM; only Qt's windows platform plugin has it on already
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const auto comOff = qScopeGuard([com] {
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    });
+
     // the blank page of an extension nobody registered
     static const int unknownIndex = [] {
         SHFILEINFOW info{};
