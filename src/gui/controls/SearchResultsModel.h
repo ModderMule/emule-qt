@@ -60,6 +60,9 @@ struct SearchResultRow {
     int64_t bitrate = 0;
     QStringList audioLanguages;      ///< "fr", "pt-BR": stated by an indexer or ed3k publisher, or
     bool audioLanguagesOwn = false;  ///< read from our copy of the file
+    QStringList subtitleLanguages;   ///< as audioLanguages
+    bool subtitleLanguagesOwn = false;
+    QStringList videoQuality;        ///< {"2160p", "DV", "HDR"} (videoQualityOf)
     int knownType = 0;
     QString localFolder;        ///< where this host keeps the file (ext controls column)
     bool seenBefore = false;    ///< on record before this search (daemon seen-files index)
@@ -232,6 +235,8 @@ public:
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
         ColNetworks,     ///< not MFC: what found the file, icons or names
         ColAudioLanguages,   ///< not MFC: flags (#360)
+        ColVideoQuality,     ///< not MFC: "2160p DV HDR", from the name or the indexer
+        ColSubtitles,        ///< not MFC: flags; only indexers state them, hidden by default
         ColCount
     };
 
@@ -243,6 +248,8 @@ public:
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    /// Video Quality cell; the indexer list's too.
+    [[nodiscard]] static QVariant videoQualityCell(const QStringList& quality, int role);
     [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation,
                                       int role = Qt::DisplayRole) const override;
 
@@ -354,6 +361,8 @@ private:
     [[nodiscard]] QList<TransferNet> networksOf(const SearchResultRow& r) const;
     /// Audio languages cell: the row's own, else those of a row merged into it.
     [[nodiscard]] QVariant languagesOf(const SearchResultRow& r, int role) const;
+    /// @p r, or a row merged into it, whose @p list is filled; @p r when none is.
+    [[nodiscard]] const SearchResultRow& rowStating(const SearchResultRow& r, QStringList SearchResultRow::* list) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
     /// "eD2K: 5 sources", one line per network of a merged row; empty for others.
     [[nodiscard]] QString countsTooltip(const SearchResultRow& r) const;

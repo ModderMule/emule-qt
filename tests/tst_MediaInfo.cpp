@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "TestHelpers.h"
+#include "media/MediaFilter.h"
 #include "media/MediaInfo.h"
 #include "utils/OtherFunctions.h"
 
@@ -487,6 +488,75 @@ private slots:
         QVERIFY(!m("fil", "fi"));
         QVERIFY(!m("", "fr"));
         QVERIFY(m("", ""));
+    }
+
+    void videoQuality_fromNames()
+    {
+        const auto q = [](const QString& name) { return videoQualityOfName(name).join(u' '); };
+        QCOMPARE(q(u"Film.2024.2160p.WEB-DL.DV.HDR10+.H.265-GRP.mkv"_s), u"2160p DV HDR"_s);
+        QCOMPARE(q(u"Film.2024.UHD.BluRay.1080p.x264.mkv"_s), u"1080p"_s);   // of a UHD disc
+        QCOMPARE(q(u"Film 4K Dolby Vision.mp4"_s), u"2160p DV"_s);
+        QCOMPARE(q(u"Show.S01E02.1080i.HDTV.ts"_s), u"1080p"_s);
+        QCOMPARE(q(u"clip [1920x800].avi"_s), u"1080p"_s);
+        QCOMPARE(q(u"clip 720p60.mkv"_s), u"720p"_s);
+        QCOMPARE(q(u"Release.Name.720p.x264-GRP"_s), u"720p"_s);   // indexer title, no extension
+        // no quality said
+        QCOMPARE(q(u"Film.HDRip.XviD.avi"_s), QString());
+        QCOMPARE(q(u"holiday DV.avi"_s), QString());   // a camcorder's
+        QCOMPARE(q(u"Film.x1080pro.mkv"_s), QString());
+        // not a video
+        QCOMPARE(q(u"wall 2160p.jpg"_s), QString());
+        QCOMPARE(q(u"Film.1080p.srt"_s), QString());
+        QCOMPARE(q(u"Film.1080p.mkv.nfo"_s), QString());
+    }
+
+    void videoQuality_statedGoesFirst()
+    {
+        QCOMPARE(videoResolutionOf(u"1280x716 1.78:1"_s), u"720p"_s);
+        QCOMPARE(videoResolutionOf(u"720 x 576"_s), u"576p"_s);
+        QCOMPARE(videoResolutionOf(u"2160p"_s), u"2160p"_s);
+        QCOMPARE(videoResolutionOf(u"n/a"_s), QString());
+        QCOMPARE(videoQualityOf(u"Film.2160p.HDR.mkv"_s, u"1080p"_s), (QStringList{u"1080p"_s, u"HDR"_s}));
+        QVERIFY(videoQualityRank({u"2160p"_s}) > videoQualityRank({u"720p"_s, u"DV"_s, u"HDR"_s}));
+        QVERIFY(videoQualityRank({u"HDR"_s}) > videoQualityRank({}));
+    }
+
+    void mediaFilter_matches()
+    {
+        MediaFilter f;
+        QVERIFY(f.matches({}, {}, {}));
+        f.audioLanguages = {u"fr"_s, u"en"_s};
+        QVERIFY(f.matches({u"en"_s}, {}, {}));
+        f.allAudioLanguages = true;
+        QVERIFY(!f.matches({u"en"_s}, {}, {}));
+        QVERIFY(f.matches({u"en"_s, u"de"_s, u"fr-CA"_s}, {}, {}));
+        QVERIFY(!f.matches({}, {}, {}));
+
+        f = {};
+        f.subtitleLanguages = {u"de"_s};
+        QVERIFY(!f.matches({u"de"_s}, {}, {}));   // an audio track is no subtitle
+        QVERIFY(f.matches({}, {u"en"_s, u"de"_s}, {}));
+
+        f = {};
+        f.videoQuality = {u"2160p"_s, u"1080p"_s, u"HDR"_s};
+        QVERIFY(f.matches({}, {}, {u"1080p"_s, u"HDR"_s}));
+        QVERIFY(!f.matches({}, {}, {u"1080p"_s}));
+        QVERIFY(!f.matches({}, {}, {u"720p"_s, u"HDR"_s}));
+        QVERIFY(!f.matches({}, {}, {}));
+        f.videoQuality = {QString(kQualitySD)};
+        QVERIFY(f.matches({}, {}, {u"480p"_s}));
+        QVERIFY(!f.matches({}, {}, {u"720p"_s}));
+        QVERIFY(!f.matches({}, {}, {u"HDR"_s}));
+
+        f.videoQuality = {u"1080p"_s, u"junk"_s, u"DV"_s};
+        f.audioLanguages = {u"French"_s};
+        f.normalize();
+        QCOMPARE(f.videoQuality, (QStringList{u"1080p"_s, u"DV"_s}));
+        QCOMPARE(f.audioLanguages, QStringList{u"fr"_s});
+        MediaFilter all = f;
+        f.audioLanguages = all.audioLanguages = {u"fr"_s, u"en"_s};
+        all.allAudioLanguages = true;
+        QVERIFY(f.key() != all.key());
     }
 
     void normalizedLanguages_oncePerLanguage()

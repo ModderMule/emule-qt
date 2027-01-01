@@ -2277,18 +2277,11 @@ void SharedFilesPanel::requestEd2kLinks(
 
 bool SharedFilesPanel::isArchiveFile(const QString& fileType, const QString& fileName)
 {
-    if (fileType == QLatin1String("Arc") || fileType == QLatin1String("Iso"))
+    if (isListableArchive(fileName))
         return true;
-
-    const QString ext = fileName.section(u'.', -1).toLower();
-    static const QSet<QString> archiveExts = {
-        QStringLiteral("zip"), QStringLiteral("rar"), QStringLiteral("7z"),
-        QStringLiteral("iso"), QStringLiteral("ace"), QStringLiteral("tar"),
-        QStringLiteral("gz"),  QStringLiteral("bz2"), QStringLiteral("cab"),
-        QStringLiteral("nrg"), QStringLiteral("tgz"), QStringLiteral("tbz"),
-        QStringLiteral("tbz2"), QStringLiteral("txz"), QStringLiteral("tzst"),
-    };
-    return archiveExts.contains(ext);
+    // the core's word for a name that tells nothing; not for a .dmg, .par2, ... we cannot list
+    return getED2KFileTypeID(fileName) == ED2KFileType::Any
+        && (fileType == QLatin1String("Arc") || fileType == QLatin1String("Iso"));
 }
 
 void SharedFilesPanel::updateContentTab()

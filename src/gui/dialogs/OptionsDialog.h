@@ -472,6 +472,7 @@ private:
     QCheckBox* m_useAutoCompletionCheck = nullptr;
     QCheckBox* m_useOriginalIconsCheck = nullptr;
     bool m_initialUseOriginalIcons = false;
+    QCheckBox* m_systemFileIconsCheck = nullptr;
     int  m_initialColorScheme = 0;   ///< theme shown at load / last sync
     QCheckBox* m_showCountryFlagsCheck = nullptr;
     QComboBox* m_geoIpSourceCombo = nullptr;

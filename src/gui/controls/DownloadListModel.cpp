@@ -606,7 +606,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         // was: an ed3k/network badge here; now the Networks column (#261)
         if (d.isFolder())
             return skinIcon(QStringLiteral(":/icons/FolderOpen.ico"));
-        return fileMarksIcon(d.fileType, containerMark(d.containerSuspect, d.containerMislabelled),
+        return fileMarksIcon(d.fileType, d.fileName, containerMark(d.containerSuspect, d.containerMislabelled),
                              /*ownComment*/ false,
                              ratingMark(d.hasComment, d.userRating));
     }

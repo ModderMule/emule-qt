@@ -192,7 +192,8 @@ bool copyPrefix(const QString& from, const QString& to, std::uint64_t len)
 QString packageFolder(const QString& package)
 {
     const QFileInfo fi(package);
-    if (fi.suffix().isEmpty() || getED2KFileTypeID(package) == ED2KFileType::Any)
+    if (fi.suffix().isEmpty() || getED2KFileTypeID(package) == ED2KFileType::Any
+        || hasWordExtension(package))
         return package;
     const QString base = fi.completeBaseName().trimmed();
     return base.isEmpty() ? package : base;

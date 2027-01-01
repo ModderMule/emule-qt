@@ -257,9 +257,7 @@ void TorrentDetailsDialog::setDetails(const QCborMap& details)
 
 bool TorrentDetailsDialog::isArchive(const QString& fileName)
 {
-    const QString type = getFileTypeByName(fileName);
-    return type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
-        || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0;
+    return isListableArchive(fileName);
 }
 
 void TorrentDetailsDialog::showArchivePreview(int fileIndex)

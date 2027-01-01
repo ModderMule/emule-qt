@@ -31,7 +31,7 @@ namespace eMule {
 class KnownFile;
 
 /// The version of a file with nothing left to do.
-inline constexpr uint32 kSharedFileVersion = 4;
+inline constexpr uint32 kSharedFileVersion = 5;
 
 class SharedFileUpgrade : public QObject {
     friend class ::tst_SharedFileList;

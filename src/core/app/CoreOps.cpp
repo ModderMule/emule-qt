@@ -967,12 +967,12 @@ QString localFolderOf(const uint8* hash)
     return {};
 }
 
-QStringList localAudioLanguagesOf(const uint8* hash)
+QStringList localLanguagesOf(const uint8* hash, uint8 tag)
 {
     const KnownFile* kf = theApp.sharedFileList ? theApp.sharedFileList->getFileByID(hash) : nullptr;
     if (!kf && theApp.knownFileList)
         kf = theApp.knownFileList->findKnownFileByID(hash);
-    return kf ? kf->getStrTagValue(FT_AUDIOLANGUAGES).split(u',', Qt::SkipEmptyParts) : QStringList();
+    return kf ? kf->getStrTagValue(tag).split(u',', Qt::SkipEmptyParts) : QStringList();
 }
 
 void findSimilarFiles(const QString& name, const QString& subjectHashHex, bool excludeSame,

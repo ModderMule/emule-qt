@@ -98,6 +98,13 @@ QIcon fileMarksIcon(const QString& fileType, ContainerMark container, bool ownCo
                          badgePath);
 }
 
+QIcon fileMarksIcon(const QString& fileType, const QString& fileName, ContainerMark container,
+                    bool ownComment, FileMark mark, const QString& badgePath)
+{
+    const FileIcon base = fileIcon(fileType, fileName);
+    return fileMarksIcon(base.icon, base.key, container, ownComment, mark, badgePath);
+}
+
 QIcon fileMarksIcon(const QIcon& base, const QString& baseKey, ContainerMark container,
                     bool ownComment, FileMark mark, const QString& badgePath)
 {

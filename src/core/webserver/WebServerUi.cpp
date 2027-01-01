@@ -29,6 +29,7 @@
 #include "transfer/Scheduler.h"
 #include "utils/ArgStr.h"
 #include "utils/CoreConnectScript.h"
+#include "utils/FileTypeNames.h"
 #include "utils/OtherFunctions.h"
 #include "utils/StringUtils.h"
 #include "utils/UsenetDisplay.h"
@@ -144,32 +145,6 @@ using L = QLatin1StringView;
     case 4: return WebServer::tr("Very Low");
     default: return WebServer::tr("Normal");
     }
-}
-
-[[nodiscard]] QString fileTypeToken(const QString& name)
-{
-    const QString ext = name.section(u'.', -1).toLower();
-    static const QStringList video{QStringLiteral("avi"), QStringLiteral("mkv"), QStringLiteral("mp4"),
-                                   QStringLiteral("mov"), QStringLiteral("wmv"), QStringLiteral("mpg"),
-                                   QStringLiteral("webm"), QStringLiteral("ts")};
-    static const QStringList audio{QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("ogg"),
-                                   QStringLiteral("wav"), QStringLiteral("m4a"), QStringLiteral("opus")};
-    static const QStringList archive{QStringLiteral("zip"), QStringLiteral("rar"), QStringLiteral("7z"),
-                                     QStringLiteral("gz"), QStringLiteral("tar"), QStringLiteral("bz2"),
-                                     QStringLiteral("tgz"), QStringLiteral("tbz2"), QStringLiteral("xz"),
-                                     QStringLiteral("txz")};
-    static const QStringList picture{QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"),
-                                     QStringLiteral("gif"), QStringLiteral("webp")};
-    static const QStringList doc{QStringLiteral("pdf"), QStringLiteral("doc"), QStringLiteral("docx"),
-                                 QStringLiteral("txt"), QStringLiteral("epub")};
-    if (video.contains(ext)) return QStringLiteral("video");
-    if (audio.contains(ext)) return QStringLiteral("audio");
-    if (archive.contains(ext)) return QStringLiteral("archive");
-    if (picture.contains(ext)) return QStringLiteral("picture");
-    if (doc.contains(ext)) return QStringLiteral("document");
-    if (ext == u"iso" || ext == u"bin" || ext == u"nrg") return QStringLiteral("cdimage");
-    if (ext == u"exe" || ext == u"msi" || ext == u"dmg") return QStringLiteral("program");
-    return QStringLiteral("other");
 }
 
 // --- Scheduler --------------------------------------------------------------
@@ -764,7 +739,7 @@ QString WebServer::ed3kTransferLines(bool isAdmin, qsizetype& count) const
         const qint64 eta = state == 3 || size <= 0 || !gone.isEmpty() ? -1 : etaSeconds(size - done, rate);
         lines += WebTemplateEngine::substitute(lineTmpl, QHash<QString, QString>{
             {QStringLiteral("DownloadFileName"), htmlText(name)},
-            {QStringLiteral("DownloadFileType"), fileTypeToken(name)},
+            {QStringLiteral("DownloadFileType"), webFileTypeToken(name)},
             {QStringLiteral("DownloadFileHash"), root},
             {QStringLiteral("DownloadNetwork"), QStringLiteral("ed3k")},
             // ratings and the fake check are the eD2K part file's

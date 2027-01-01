@@ -84,6 +84,7 @@ struct SharedEntry {
         QString artist;
         QString album;
         QString title;
+        QString subLangs;   ///< subtitle track languages (FT_SUBTITLELANGUAGES), as audioLangs
         QString comment;
     };
     Cold<Extra> extra{};
@@ -97,7 +98,7 @@ struct SharedEntry {
     [[nodiscard]] bool sameMedia(const SharedEntry& o) const
     {
         return duration == o.duration && bitrate == o.bitrate && codec == o.codec && audioLangs == o.audioLangs
-            && extra->artist == o.extra->artist && extra->album == o.extra->album && extra->title == o.extra->title;
+            && extra->subLangs == o.extra->subLangs && extra->artist == o.extra->artist && extra->album == o.extra->album && extra->title == o.extra->title;
     }
     [[nodiscard]] bool hasNote() const { return rating != 0 || !extra->comment.isEmpty(); }
 };

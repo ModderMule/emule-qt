@@ -140,9 +140,7 @@ bool previewsAsArchive(const DownloadRow* d)
 {
     if (!d || d->isComplete() || d->isNetworkJob() || d->isFolder())
         return false;
-    const QString type = getFileTypeByName(d->fileName);
-    return type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
-        || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0;
+    return isListableArchive(d->fileName);
 }
 
 /// Cancel on this row deletes the finished file (DownloadQueue::cancelFile; ed3k: action 7)

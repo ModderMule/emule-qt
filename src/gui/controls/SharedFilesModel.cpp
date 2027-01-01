@@ -205,7 +205,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
     // daemon's background sweep settled the verdict and sent a bool.
     if (role == Qt::DecorationRole && index.column() == ColFileName) {
         // #212: torrent mark right after the type icon: a torrent has this file
-        return fileMarksIcon(f.fileType, containerMark(f.containerSuspect, f.containerMislabelled),
+        return fileMarksIcon(f.fileType, f.fileName, containerMark(f.containerSuspect, f.containerMislabelled),
                              f.ownComment,
                              ratingMark(f.hasComment, f.userRating),
                              f.rare->torrents.isEmpty() ? QString() : QStringLiteral(":/icons/Torrent.ico"));

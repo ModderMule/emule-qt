@@ -4,11 +4,13 @@
 #include "TestHelpers.h"
 
 #include "utils/OtherFunctions.h"
+#include "utils/Opcodes.h"
 
 #include <QTest>
 
 #include <array>
 #include <cstring>
+#include <string_view>
 
 using namespace eMule;
 
@@ -61,6 +63,10 @@ private slots:
     void ed2kFileType_audio();
     void ed2kFileType_video();
     void ed2kFileType_unknown();
+    void ed2kFileType_mfcExtras();
+    void ed2kFileType_newerFormats();
+    void ed2kFileType_searchListKeepsCommonFirst();
+    void listableArchiveAndWordExtension();
 
     // Comparison
     void compareUnsigned_ordering();
@@ -353,6 +359,65 @@ void tst_OtherFunctions::ed2kFileType_unknown()
 {
     QCOMPARE(getED2KFileTypeID(QStringLiteral("readme.xyz")), ED2KFileType::Any);
     QCOMPARE(getED2KFileTypeID(QStringLiteral("noextension")), ED2KFileType::Any);
+}
+
+void tst_OtherFunctions::ed2kFileType_mfcExtras()
+{
+    // not in MFC's table: its icon came from the shell
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("old.nsv")), ED2KFileType::Video);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.M2TS")), ED2KFileType::Video);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.dvr-ms")), ED2KFileType::Video);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.ac3")), ED2KFileType::Audio);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.tga")), ED2KFileType::Image);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.nfo")), ED2KFileType::Document);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.cbr")), ED2KFileType::Archive);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.vbs")), ED2KFileType::Program);
+    QCOMPARE(getED2KFileTypeID(QStringLiteral("a.ccd")), ED2KFileType::CDImage);
+}
+
+void tst_OtherFunctions::ed2kFileType_newerFormats()
+{
+    const std::pair<const char*, ED2KFileType> rows[] = {
+        {"a.m4b", ED2KFileType::Audio},   // MFC: video
+        {"a.wv", ED2KFileType::Audio},        {"a.dsf", ED2KFileType::Audio},
+        {"a.MTS", ED2KFileType::Video},       {"a.f4v", ED2KFileType::Video},
+        {"a.heic", ED2KFileType::Image},      {"a.CR2", ED2KFileType::Image},
+        {"a.srt", ED2KFileType::Document},    {"a.azw3", ED2KFileType::Document},
+        {"a.jar", ED2KFileType::Program},     {"a.AppImage", ED2KFileType::Program},
+        {"a.zipx", ED2KFileType::Archive},    {"a.cb7", ED2KFileType::Archive},
+        {"a.dmg", ED2KFileType::CDImage},     {"a.vhd", ED2KFileType::CDImage},
+    };
+    for (const auto& [name, type] : rows)
+        QVERIFY2(getED2KFileTypeID(QString::fromLatin1(name)) == type, name);
+    QCOMPARE(webFileTypeToken(QStringLiteral("a.dmg")), QStringLiteral("cdimage"));
+    QCOMPARE(webFileTypeToken(QStringLiteral("a.heic")), QStringLiteral("picture"));
+}
+
+void tst_OtherFunctions::ed2kFileType_searchListKeepsCommonFirst()
+{
+    // an ed3k query cuts the tail at 64 terms: only rare types may be there
+    const QStringList pro = ed2kFileTypeExtensions(QStringLiteral(ED2KFTSTR_PROGRAM));
+    QVERIFY(pro.indexOf(QStringLiteral("mds")) < pro.indexOf(QStringLiteral("hta")));
+    for (const char* type : {ED2KFTSTR_AUDIO, ED2KFTSTR_VIDEO, ED2KFTSTR_IMAGE, ED2KFTSTR_DOCUMENT, ED2KFTSTR_PROGRAM}) {
+        const QStringList exts = ed2kFileTypeExtensions(QString::fromLatin1(type));
+        // "Pro" is three types: its rare ones may be cut, the common ones leave room for words
+        if (type == std::string_view(ED2KFTSTR_PROGRAM))
+            QVERIFY(pro.indexOf(QStringLiteral("hta")) <= 50);
+        else
+            QVERIFY2(exts.size() < 64, type);
+        QCOMPARE(QSet<QString>(exts.cbegin(), exts.cend()).size(), exts.size());
+    }
+}
+
+void tst_OtherFunctions::listableArchiveAndWordExtension()
+{
+    for (const char* name : {"a.zip", "a.ISO", "a.cbz", "a.lha"})
+        QVERIFY2(isListableArchive(QString::fromLatin1(name)), name);
+    for (const char* name : {"a.par2", "a.SUB", "a.pak", "a.dmg", "a.vhd", "a.mkv", "a"})
+        QVERIFY2(!isListableArchive(QString::fromLatin1(name)), name);
+    QVERIFY(hasWordExtension(QStringLiteral("Libro.it")));
+    QVERIFY(hasWordExtension(QStringLiteral("Kick.Ass")));
+    QVERIFY(!hasWordExtension(QStringLiteral("Film.nsv")));
 }
 
 // ---------------------------------------------------------------------------

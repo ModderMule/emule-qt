@@ -83,6 +83,11 @@ inline constexpr QLatin1StringView kEmptyBadge{"-"};
                                   bool ownComment, FileMark mark,
                                   const QString& badgePath = {});
 
+/// Same for a file: with fileIcon()'s icon, the desktop's when that option is on.
+[[nodiscard]] QIcon fileMarksIcon(const QString& fileType, const QString& fileName,
+                                  ContainerMark container, bool ownComment, FileMark mark,
+                                  const QString& badgePath = {});
+
 /// Same, over an arbitrary base icon. @p baseKey names the base for the composite
 /// cache and must differ from every file type.
 [[nodiscard]] QIcon fileMarksIcon(const QIcon& base, const QString& baseKey,

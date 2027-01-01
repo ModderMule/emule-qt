@@ -406,6 +406,10 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
     m.insert(QStringLiteral("codec"),   f.getStrTagValue(FT_MEDIA_CODEC));
     if (!f.audioLanguages().isEmpty())
         m.insert(QStringLiteral("audioLanguages"), QCborArray::fromStringList(f.audioLanguages()));
+    if (!f.subtitleLanguages().isEmpty())
+        m.insert(QStringLiteral("subtitleLanguages"), QCborArray::fromStringList(f.subtitleLanguages()));
+    if (const QStringList quality = f.videoQuality(); !quality.isEmpty())
+        m.insert(QStringLiteral("videoQuality"), QCborArray::fromStringList(quality));
     // Hidden-by-default columns of MFC's list: Folder and AICH Hash
     m.insert(QStringLiteral("directory"), f.directory());
     if (f.fileIdentifier().hasAICHHash())

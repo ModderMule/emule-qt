@@ -121,6 +121,7 @@ public:
         std::uint32_t bitrate = 0;
         QString artist, album, title, codec;
         QString audioLangs;   ///< "fr, pt-BR", cleaned (normalizedLanguages)
+        QString subLangs;     ///< of the subtitle tracks, likewise
     };
     /// Names found for @p root this run (the last kNotesKept roots), most publishers first.
     [[nodiscard]] std::vector<FoundName> namesOf(const QByteArray& root) const;

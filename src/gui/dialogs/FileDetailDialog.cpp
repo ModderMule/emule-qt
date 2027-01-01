@@ -1009,9 +1009,7 @@ void FileDetailDialog::buildEd3kTabs(const QCborMap& details, int tabToSelect)
         attachArchive();
     }
     int preview = -1;
-    const QString type = getFileTypeByName(name);
-    if (type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
-        || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0)
+    if (isListableArchive(name))
         preview = add(createArchivePreviewTab(details), "ArchivePreview.ico", tr("Archive Preview"));
     // no table of contents in the data here: the archive record in Kad tells (the Archive tab)
     m_archiveFound = -2;

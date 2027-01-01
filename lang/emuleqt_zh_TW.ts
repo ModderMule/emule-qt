@@ -1579,7 +1579,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+1087"/>
+        <location filename="../src/gui/app/main.cpp" line="+1088"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -1593,7 +1593,7 @@ Start it with --new-instance or --config &lt;dir&gt; to open another window.</so
 使用 --new-instance 或 --config &lt;目錄&gt; 啟動以開啟另一個視窗。</translation>
     </message>
     <message>
-        <location line="+263"/>
+        <location line="+264"/>
         <source>Core Certificate Changed</source>
         <translation>核心憑證已變更</translation>
     </message>
@@ -1763,7 +1763,7 @@ Trust the new certificate?</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4139"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4146"/>
         <source>Test</source>
         <translation>測試</translation>
     </message>
@@ -1916,7 +1916,7 @@ Download it again?</source>
         <translation>優秀</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+122"/>
         <source>
 Rating:	%1</source>
         <translation>
@@ -1992,7 +1992,7 @@ Has comments</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+151"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+155"/>
         <source>Delete</source>
         <translation>刪除</translation>
     </message>
@@ -2103,7 +2103,7 @@ Has comments</source>
         <translation type="vanished">正在啟動 BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1562"/>
+        <location filename="../src/gui/app/main.cpp" line="-1563"/>
         <source>Connecting to the core...</source>
         <translation>正在連線核心...</translation>
     </message>
@@ -2184,7 +2184,7 @@ Has comments</source>
         <translation>正在關閉...</translation>
     </message>
     <message>
-        <location line="+340"/>
+        <location line="+341"/>
         <source>Opening the window...</source>
         <translation>正在開啟視窗...</translation>
     </message>
@@ -4710,7 +4710,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
 <context>
     <name>eMule::ClientDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/ClientDetailDialog.cpp" line="+170"/>
+        <location filename="../src/gui/dialogs/ClientDetailDialog.cpp" line="+177"/>
         <location line="+21"/>
         <source>Client Details: %1</source>
         <translation>客戶端詳細資料：%1</translation>
@@ -4862,7 +4862,7 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
         <translation>Kad</translation>
     </message>
     <message>
-        <location line="-194"/>
+        <location line="-201"/>
         <source>anonymous (ed3k)</source>
         <translation>匿名 (ed3k)</translation>
     </message>
@@ -4872,7 +4872,7 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
         <translation>%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+177"/>
+        <location line="+184"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>用戶端在 hello 中傳送的使用者名稱。任何人都可以隨意取名。</translation>
     </message>
@@ -5606,7 +5606,7 @@ On queue: it waits for one, at the place shown.</source>
 <context>
     <name>eMule::ClientFilterProxy</name>
     <message>
-        <location filename="../src/gui/controls/ClientListModel.cpp" line="+635"/>
+        <location filename="../src/gui/controls/ClientListModel.cpp" line="+637"/>
         <source>Torrent</source>
         <translation>種子</translation>
     </message>
@@ -7072,12 +7072,12 @@ It looked like the same file (%2), but %3. Its data was discarded and it is not 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+944"/>
+        <location line="+945"/>
         <source>Asked for another file</source>
         <translation>已要求其他檔案</translation>
     </message>
     <message>
-        <location line="-938"/>
+        <location line="-939"/>
         <source>Swap blocked for %1: the client said it lacks this file</source>
         <translation>交換被阻擋 %1：用戶端表示沒有此檔案</translation>
     </message>
@@ -7312,7 +7312,7 @@ Uploaded:	%9</source>
         <translation>網路</translation>
     </message>
     <message>
-        <location line="+331"/>
+        <location line="+332"/>
         <source>Searching for file list…</source>
         <translation>正在搜尋檔案清單…</translation>
     </message>
@@ -16477,12 +16477,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     </message>
     <message>
         <location line="-701"/>
-        <location line="+721"/>
+        <location line="+719"/>
         <source>Archive Preview</source>
         <translation>壓縮檔預覽</translation>
     </message>
     <message>
-        <location line="-674"/>
+        <location line="-672"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -17047,7 +17047,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>壓縮檔</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
         <source>Not in the data downloaded yet. Listed in Kad: see the Archive tab.</source>
         <translation>已下載的資料中尚無。Kad 中有記錄：請看「壓縮檔」分頁。</translation>
     </message>
@@ -20144,7 +20144,7 @@ The window closes by itself when a captcha solver service is faster.</source>
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+30"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+31"/>
         <source>today</source>
         <translation>今天</translation>
     </message>
@@ -20169,7 +20169,7 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation>%1 年</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+137"/>
         <source>Posted: %1</source>
         <translation>發佈於：%1</translation>
     </message>
@@ -20242,6 +20242,16 @@ The window closes by itself when a captcha solver service is faster.</source>
         <location line="+1"/>
         <source>Audio Languages</source>
         <translation>音訊語言</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Video Quality</source>
+        <translation>影片畫質</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Subtitles</source>
+        <translation>字幕</translation>
     </message>
 </context>
 <context>
@@ -26328,38 +26338,38 @@ Download it again?</source>
         <translation>當 Tracker 回報的其他種子達到此數量時停止做種。</translation>
     </message>
     <message>
-        <location line="-6565"/>
-        <location line="+533"/>
+        <location line="-6571"/>
+        <location line="+534"/>
         <source>Options</source>
         <translation>選項</translation>
     </message>
     <message>
-        <location line="-452"/>
-        <location line="+2768"/>
+        <location line="-453"/>
+        <location line="+2774"/>
         <source>OK</source>
         <translation>確定</translation>
     </message>
     <message>
-        <location line="-2767"/>
-        <location line="+2768"/>
+        <location line="-2773"/>
+        <location line="+2774"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-2767"/>
-        <location line="+7395"/>
+        <location line="-2773"/>
+        <location line="+7401"/>
         <source>Apply</source>
         <translation>套用</translation>
     </message>
     <message>
-        <location line="-7394"/>
+        <location line="-7400"/>
         <source>Help</source>
         <translation>說明</translation>
     </message>
     <message>
-        <location line="+336"/>
+        <location line="+337"/>
         <location line="+2"/>
-        <location line="+2727"/>
+        <location line="+2732"/>
         <location line="+68"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -26371,7 +26381,7 @@ Download it again?</source>
         <translation>IP 過濾器</translation>
     </message>
     <message>
-        <location line="-2844"/>
+        <location line="-2849"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP 過濾器已重新載入：%1 個項目。</translation>
     </message>
@@ -26398,14 +26408,14 @@ Download it again?</source>
     <message>
         <location line="-73"/>
         <location line="+74"/>
-        <location line="+836"/>
+        <location line="+841"/>
         <location line="+2415"/>
         <location line="+3719"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-7718"/>
+        <location line="-7724"/>
         <source>Search options</source>
         <translation>搜尋選項</translation>
     </message>
@@ -26417,7 +26427,7 @@ Enter: next page, Esc: clear</source>
 Enter：下一頁，Esc：清除</translation>
     </message>
     <message>
-        <location line="+505"/>
+        <location line="+506"/>
         <source>%1 (waiting for disk...)</source>
         <translation>%1（正在等待磁碟...）</translation>
     </message>
@@ -26439,15 +26449,15 @@ Enter：下一頁，Esc：清除</translation>
     <message>
         <location line="+8"/>
         <location line="+72"/>
-        <location line="+835"/>
+        <location line="+840"/>
         <location line="+3869"/>
         <location line="+2266"/>
-        <location line="+3108"/>
+        <location line="+3115"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-10135"/>
+        <location line="-10147"/>
         <source>Hoster Upload</source>
         <translation>上傳到代管站</translation>
     </message>
@@ -26458,18 +26468,18 @@ Enter：下一頁，Esc：清除</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7224"/>
+        <location line="+7230"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location line="-7221"/>
+        <location line="-7227"/>
         <source>System Default</source>
         <translation>系統預設</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1156"/>
+        <location line="+1161"/>
         <location line="+295"/>
         <location line="+602"/>
         <location line="+337"/>
@@ -26477,7 +26487,7 @@ Enter：下一頁，Esc：清除</translation>
         <translation>其他</translation>
     </message>
     <message>
-        <location line="-2387"/>
+        <location line="-2392"/>
         <source>Bring to front on link click</source>
         <translation>點選連結時將視窗移至最前</translation>
     </message>
@@ -26502,7 +26512,7 @@ Enter：下一頁，Esc：清除</translation>
         <translation>執行時避免進入待機模式</translation>
     </message>
     <message>
-        <location line="+608"/>
+        <location line="+613"/>
         <source>For eD2K, ed3k and the networks ticked below, together. eD2K and ed3k are also held to a multiple of the upload: 3x below 4 KB/s, 4x up to 12 KB/s, 5x below 20 KB/s, 10x from there. Usenet, BitTorrent and hoster downloads are not.</source>
         <translation>eD2K、ed3k 及下方勾選的網路合計。eD2K 和 ed3k 還受上傳速度倍數的限制：低於 4 KB/s 為 3 倍，至 12 KB/s 為 4 倍，低於 20 KB/s 為 5 倍，20 KB/s 起為 10 倍。Usenet、BitTorrent 和網路硬碟下載不受此限制。</translation>
     </message>
@@ -26540,7 +26550,7 @@ Enter：下一頁，Esc：清除</translation>
         <translation type="vanished">在設定資料夾中找不到 webservices.dat。</translation>
     </message>
     <message>
-        <location line="-2785"/>
+        <location line="-2790"/>
         <source>Handle eD2K Links</source>
         <translation>處理 eD2K 連結</translation>
     </message>
@@ -26602,25 +26612,25 @@ Enter：下一頁，Esc：清除</translation>
     <message>
         <location line="+8"/>
         <location line="+45"/>
-        <location line="+7118"/>
+        <location line="+7124"/>
         <source>Core</source>
         <translation>核心</translation>
     </message>
     <message>
-        <location line="-7131"/>
+        <location line="-7137"/>
         <source>Address:</source>
         <translation>位址：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1731"/>
+        <location line="+1736"/>
         <location line="+836"/>
         <location line="+473"/>
         <source>Port:</source>
         <translation>連接埠：</translation>
     </message>
     <message>
-        <location line="-3037"/>
+        <location line="-3042"/>
         <source>authentication token</source>
         <translation>驗證權杖</translation>
     </message>
@@ -26817,7 +26827,7 @@ Are you sure you want to continue?</source>
         <translation>使用原版 eMule 圖示</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+8"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>顯示更多控制項（進階模式控制項）</translation>
     </message>
@@ -26872,17 +26882,17 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
 自動依上傳容量決定：低於 4 Mbit/s 為 4，低於 20 Mbit/s 為 8，低於 100 Mbit/s 為 16，低於 500 Mbit/s 為 32，低於 1 Gbit/s 為 64，否則為 128。</translation>
     </message>
     <message>
-        <location line="+4008"/>
+        <location line="+4015"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>每個版本都附帶一個資料庫。可選用的免費 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; 帳號能在版本之間保持資料庫為最新。本產品包含由 MaxMind 建立的 GeoLite2 資料。</translation>
     </message>
     <message>
-        <location line="-9434"/>
+        <location line="-9441"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>節省 CPU &amp;&amp; 記憶體用量</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-771"/>
         <source>Automation</source>
         <translation>自動化</translation>
     </message>
@@ -26957,7 +26967,17 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>名稱類似 &quot;TV/Anime&quot;、&quot;TV - Anime&quot; 或 &quot;TV: Anime&quot; 的分類會縮排顯示在 &quot;TV&quot; 下方。只有清單的外觀改變，分類本身保持不變。</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+63"/>
+        <source>Show the system&apos;s icons for files</source>
+        <translation>為檔案顯示系統圖示</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Files in lists get the icon of the program that opens them. A skin&apos;s own file icons take priority.</source>
+        <translation>清單中的檔案會顯示開啟它們的程式圖示。外觀自帶的檔案圖示優先。</translation>
+    </message>
+    <message>
+        <location line="+55"/>
         <source>Disable Known Clients list</source>
         <translation>停用已知客戶端清單</translation>
     </message>
@@ -27107,12 +27127,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="-4970"/>
-        <location line="+9157"/>
+        <location line="+9164"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-9151"/>
+        <location line="-9158"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -27144,22 +27164,22 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     <message>
         <location line="+4"/>
         <location line="+1931"/>
-        <location line="+6692"/>
+        <location line="+6699"/>
         <source>Any</source>
         <translation>任何</translation>
     </message>
     <message>
-        <location line="-8621"/>
+        <location line="-8628"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>只使用這個網路介面，例如 VPN 通道。可從清單中選擇，或輸入 IP 位址或子網路，例如 10.64.0.0/10（即擁有該範圍內位址的介面）。透過代理的連線不會被綁定。</translation>
     </message>
     <message>
-        <location line="+8518"/>
+        <location line="+8525"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>在選取的介面無法使用期間，所有 P2P、Usenet 和更新連線都會保持關閉。</translation>
     </message>
     <message>
-        <location line="-8504"/>
+        <location line="-8511"/>
         <source>Max. Sources/File</source>
         <translation>每個檔案最大來源數</translation>
     </message>
@@ -27233,8 +27253,8 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>使用輪替的暫時位址 (RFC 4941) 連線到 IPv6 節點和伺服器。關閉：一律使用固定位址，讓節點能連到我們公布的位址。</translation>
     </message>
     <message>
-        <location line="-1132"/>
-        <location line="+1237"/>
+        <location line="-1137"/>
+        <location line="+1242"/>
         <location line="+1701"/>
         <source>General</source>
         <translation>一般</translation>
@@ -27458,13 +27478,13 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>暫存檔案</translation>
     </message>
     <message>
-        <location line="+9030"/>
+        <location line="+9037"/>
         <location line="+14"/>
         <source>Select Temporary Directory</source>
         <translation>選擇暫存資料夾</translation>
     </message>
     <message>
-        <location line="-9012"/>
+        <location line="-9019"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>已分享資料夾（按住 Ctrl 再點選則包含子資料夾）</translation>
     </message>
@@ -27741,15 +27761,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>SMTP 伺服器設定</translation>
     </message>
     <message>
-        <location line="-2128"/>
+        <location line="-2133"/>
         <location line="+30"/>
         <location line="+8"/>
-        <location line="+2093"/>
+        <location line="+2098"/>
         <source>Connection</source>
         <translation>連線</translation>
     </message>
     <message>
-        <location line="-2094"/>
+        <location line="-2099"/>
         <location line="+67"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
@@ -27767,12 +27787,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     <message>
         <location line="-3"/>
         <location line="+647"/>
-        <location line="+248"/>
+        <location line="+253"/>
         <source>Hoster</source>
         <translation>託管站</translation>
     </message>
     <message>
-        <location line="-891"/>
+        <location line="-896"/>
         <source>Filters</source>
         <translation>過濾器</translation>
     </message>
@@ -27893,7 +27913,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+2"/>
-        <location line="+5056"/>
+        <location line="+5061"/>
         <source>Torrents</source>
         <translation>種子</translation>
     </message>
@@ -27959,7 +27979,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
 適用於允許 HTTPS（CONNECT）的 SOCKS4a、SOCKS5 與 HTTP 代理。</translation>
     </message>
     <message>
-        <location line="+9174"/>
+        <location line="+9181"/>
         <source>Remove %1</source>
         <translation>移除 %1</translation>
     </message>
@@ -27968,7 +27988,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">未完成下載的預覽 (eD2K、ed3k、網路來源、BitTorrent)：播放器跳轉時，先下載該位置的部分，播放器等待其完成。關閉：按磁碟上的現狀播放檔案。Usenet 和網盤預覽一律取得播放器讀取的內容。</translation>
     </message>
     <message>
-        <location line="-8326"/>
+        <location line="-8333"/>
         <source>Server:</source>
         <translation>伺服器：</translation>
     </message>
@@ -28086,13 +28106,13 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>啟用 UTF-8</translation>
     </message>
     <message>
-        <location line="-2245"/>
-        <location line="+2276"/>
+        <location line="-2250"/>
+        <location line="+2281"/>
         <source>Server</source>
         <translation>伺服器</translation>
     </message>
     <message>
-        <location line="-2278"/>
+        <location line="-2283"/>
         <source>Display</source>
         <translation>顯示</translation>
     </message>
@@ -28140,7 +28160,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>擴充</translation>
     </message>
     <message>
-        <location line="+922"/>
+        <location line="+927"/>
         <source>More slots while below the upload limit</source>
         <translation>低於上傳限制時增加槽位</translation>
     </message>
@@ -28876,25 +28896,25 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <location line="+1168"/>
         <location line="+173"/>
         <location line="+2315"/>
-        <location line="+2791"/>
+        <location line="+2798"/>
         <source>Add</source>
         <translation>加入</translation>
     </message>
     <message>
-        <location line="-9423"/>
+        <location line="-9435"/>
         <location line="+30"/>
-        <location line="+839"/>
+        <location line="+844"/>
         <location line="+2108"/>
         <location line="+1168"/>
         <location line="+173"/>
         <location line="+1974"/>
         <location line="+406"/>
-        <location line="+2731"/>
+        <location line="+2738"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-8114"/>
+        <location line="-8121"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>未完成下載的預覽 (eD2K、ed3k、網路來源)：播放器跳轉時，先下載該位置的部分，播放器等待其完成。關閉：按磁碟上的現狀播放檔案。BitTorrent、Usenet 和網盤預覽一律取得播放器讀取的內容。</translation>
     </message>
@@ -28977,7 +28997,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>頻寬</translation>
     </message>
     <message>
-        <location line="-5407"/>
+        <location line="-5412"/>
         <source>Downloads that are receiving data, and the sources sending it, are drawn in bold. A source listed under another file (A4AF) is bold too while it transfers. The connected server and the selected category tab are bold as well.</source>
         <translation>正在接收資料的下載及傳送資料的來源以粗體顯示。列在其他檔案下的來源 (A4AF) 在傳輸時也以粗體顯示。已連線的伺服器和選取的分類分頁同樣以粗體顯示。</translation>
     </message>
@@ -28990,7 +29010,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">將 eMule Qt 設為 ed2k:// 連結的預設應用程式。關閉後，若有其他可開啟它們的應用程式，則交給該應用程式。</translation>
     </message>
     <message>
-        <location line="+370"/>
+        <location line="+375"/>
         <location line="+4982"/>
         <source>Open Router</source>
         <translation>開啟路由器</translation>
@@ -29411,7 +29431,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>永不</translation>
     </message>
     <message>
-        <location line="-4548"/>
+        <location line="-4553"/>
         <source>Show free disk space in status bar</source>
         <translation>在狀態列顯示可用磁碟空間</translation>
     </message>
@@ -29431,7 +29451,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>之前排序的兩欄用於區分目前欄的相同值：依序點選進度、剩餘、狀態，即按狀態、剩餘時間、進度排序</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+115"/>
         <source>Skin:</source>
         <translation>外觀:</translation>
     </message>
@@ -29568,12 +29588,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6540"/>
+        <location line="+6547"/>
         <source>Off</source>
         <translation>關閉</translation>
     </message>
     <message>
-        <location line="-6538"/>
+        <location line="-6545"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>剛發佈幾分鐘的發佈可能尚未到達您的服務商,因此其文章看起來缺失。它會在佇列中等待,直到最新的貼文達到這個時間,然後再下載。</translation>
     </message>
@@ -29860,7 +29880,7 @@ Resume publishes it anyway.</source>
         <translation>無法儲存新聞伺服器清單。</translation>
     </message>
     <message>
-        <location line="+6595"/>
+        <location line="+6602"/>
         <source>(unchanged)</source>
         <translation>（未變更）</translation>
     </message>
@@ -29870,7 +29890,7 @@ Resume publishes it anyway.</source>
         <translation>（未設定）</translation>
     </message>
     <message>
-        <location line="-6391"/>
+        <location line="-6398"/>
         <source>not measured — the Usenet engine is stopped</source>
         <translation>未測量 — Usenet 引擎已停止</translation>
     </message>
@@ -30372,7 +30392,7 @@ With Usenet or BitTorrent picked, ed2k and ed3k links are not read.</source>
         <translation>否</translation>
     </message>
     <message>
-        <location line="+5216"/>
+        <location line="+5223"/>
         <source>(new address: please enter the password again)</source>
         <translation>（新位址：請重新輸入密碼）</translation>
     </message>
@@ -30387,7 +30407,7 @@ With Usenet or BitTorrent picked, ed2k and ed3k links are not read.</source>
         <translation>（已儲存金鑰 — 留空則保留）</translation>
     </message>
     <message>
-        <location line="-5160"/>
+        <location line="-5167"/>
         <source>At most %1 indexers can be configured.</source>
         <translation>最多只能設定 %1 個索引器。</translation>
     </message>
@@ -30509,7 +30529,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>編輯核心的偏好設定檔，遠端核心亦可；儲存後重新載入</translation>
     </message>
     <message>
-        <location line="+2904"/>
+        <location line="+2911"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>此介面沒有預設路由（分割通道 VPN？）：其子網路以外的伺服器和節點無法連線。請讓所有流量經過此介面，或選擇其他介面。</translation>
     </message>
@@ -30592,7 +30612,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation type="vanished">同時用於 TCP 和 UDP。必須與 eD2K 連接埠不同。</translation>
     </message>
     <message>
-        <location line="-4212"/>
+        <location line="-4219"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>監聽連接埠 (TCP/UDP)：</translation>
     </message>
@@ -30738,7 +30758,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>下載一律會檢查並記錄。共用檔案在每次啟動時都會重新檢查。</translation>
     </message>
     <message>
-        <location line="+2274"/>
+        <location line="+2281"/>
         <source>Could not update the file associations: %1</source>
         <translation>無法更新檔案關聯：%1</translation>
     </message>
@@ -30777,14 +30797,14 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">開啟路由器頁面</translation>
     </message>
     <message>
-        <location line="-10121"/>
-        <location line="+9980"/>
+        <location line="-10133"/>
+        <location line="+9992"/>
         <location line="+105"/>
         <source>Directories</source>
         <translation>目錄</translation>
     </message>
     <message>
-        <location line="-4311"/>
+        <location line="-4318"/>
         <source>Private tracker torrents (ALT) and I2P torrents are not shared.</source>
         <translation>私有 Tracker 的種子（ALT）和 I2P 種子不會分享。</translation>
     </message>
@@ -30804,7 +30824,7 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation>關閉 eD2K TCP 連接埠並丟棄所有 eD2K 封包，從不連線至 eD2K 伺服器、Kad 或 eD2K 節點，並關閉所有已開啟的 eD2K 連線。僅當 ed3k 使用同一連接埠時 UDP 連接埠才保持開啟。ed3k、BitTorrent 和 Usenet 繼續運作。</translation>
     </message>
     <message>
-        <location line="+3739"/>
+        <location line="+3746"/>
         <source>Please enter the incoming folder.</source>
         <translation>請輸入下載完成資料夾。</translation>
     </message>
@@ -30869,7 +30889,7 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3913"/>
+        <location line="-3920"/>
         <source>Disabled</source>
         <translation>已停用</translation>
     </message>
@@ -31325,7 +31345,7 @@ This folder is shared like the incoming folder.</source>
 此資料夾與接收資料夾一樣會被分享。</translation>
     </message>
     <message>
-        <location line="-3421"/>
+        <location line="-3426"/>
         <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
         <translation>將 eMule Qt 設為 ed2k:// 和 ed3k: 連結及 .emulecollection 檔案的預設應用程式。關閉後，若有其他可開啟它們的應用程式，則交給該應用程式。</translation>
     </message>
@@ -31347,7 +31367,7 @@ This folder is shared like the incoming folder.</source>
         <translation type="vanished">最多開啟的 ed3k 連線數。達到上限時，新連線會關閉閒置最久的連線；正在傳輸的連線絕不會因此關閉。0 = 不限制。</translation>
     </message>
     <message>
-        <location line="+1437"/>
+        <location line="+1442"/>
         <source>Watch clipboard for eD2K, ed3k and magnet links</source>
         <translation>監視剪貼簿中的 eD2K、ed3k 和磁力連結</translation>
     </message>
@@ -31851,7 +31871,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>開啟 preferences.yml</translation>
     </message>
     <message>
-        <location line="+4112"/>
+        <location line="+4119"/>
         <source>(new address: please enter the key again)</source>
         <translation>（新位址：請重新輸入金鑰）</translation>
     </message>
@@ -31865,7 +31885,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation type="vanished">以預設應用程式開啟核心的偏好設定檔</translation>
     </message>
     <message>
-        <location line="-4111"/>
+        <location line="-4118"/>
         <source>Reload Preferences File</source>
         <translation>重新載入偏好設定檔</translation>
     </message>
@@ -32124,7 +32144,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>%1 設定頁面尚未實作。</translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+239"/>
         <source>&quot;%1&quot; is no DNS over HTTPS URL (https://host/path). The default %2 is used instead.</source>
         <translation>「%1」不是 DNS over HTTPS URL（https://host/path）。將改用預設的 %2。</translation>
     </message>
@@ -32138,7 +32158,7 @@ To keep the remote address, detach the core first, then apply the address again.
 要保留遠端位址，請先分離核心，然後重新套用該位址。</translation>
     </message>
     <message>
-        <location line="+2696"/>
+        <location line="+2702"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>使用代理時不解析：名稱不顯示國旗</translation>
     </message>
@@ -32283,8 +32303,8 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation>移除此暫存資料夾</translation>
     </message>
     <message>
-        <location line="-10617"/>
-        <location line="+7440"/>
+        <location line="-10629"/>
+        <location line="+7446"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>代理</translation>
@@ -32311,7 +32331,7 @@ News server connections switch over immediately.</source>
         <translation>核心連線設定將在重新啟動應用程式後生效。</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+70"/>
         <source>Icons</source>
         <translation>圖示</translation>
     </message>
@@ -32341,8 +32361,8 @@ News server connections switch over immediately.</source>
         <translation>字型大小變更將在重新啟動應用程式後生效。</translation>
     </message>
     <message>
-        <location line="-7614"/>
-        <location line="+8105"/>
+        <location line="-7626"/>
+        <location line="+8117"/>
         <source>Web Interface</source>
         <translation>Web 介面</translation>
     </message>
@@ -32989,22 +33009,22 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchPanel</name>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+354"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+371"/>
         <source>Related</source>
         <translation>相關</translation>
     </message>
     <message>
-        <location line="+109"/>
-        <location line="+1423"/>
+        <location line="+110"/>
+        <location line="+1472"/>
         <location line="+21"/>
-        <location line="+673"/>
-        <location line="+1842"/>
+        <location line="+675"/>
+        <location line="+1888"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>下載</translation>
     </message>
     <message>
-        <location line="-3941"/>
+        <location line="-4038"/>
         <source>Close All Searches</source>
         <translation>關閉所有搜尋</translation>
     </message>
@@ -33028,7 +33048,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="-52"/>
-        <location line="+503"/>
+        <location line="+546"/>
         <source>Feeds</source>
         <translation>訂閱源</translation>
     </message>
@@ -33043,8 +33063,8 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>正在檢查「%1」…</translation>
     </message>
     <message>
-        <location line="-430"/>
-        <location line="+867"/>
+        <location line="-474"/>
+        <location line="+917"/>
         <location line="+9"/>
         <source>Any</source>
         <translation>任何</translation>
@@ -33091,7 +33111,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>收藏集</translation>
     </message>
     <message>
-        <location line="-1005"/>
+        <location line="-1054"/>
         <source>Method:</source>
         <translation>方式：</translation>
     </message>
@@ -33146,7 +33166,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>ed3k</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="-378"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="-379"/>
         <source>Torrent search</source>
         <translation>Torrent 搜尋</translation>
     </message>
@@ -33165,7 +33185,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">重置</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+432"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+433"/>
         <source>Show results the server found on this network</source>
         <translation>顯示伺服器在此網路上找到的結果</translation>
     </message>
@@ -33209,17 +33229,51 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>最大大小 [MB]：</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+27"/>
+        <source>Video Quality:</source>
+        <translation>影片畫質：</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>SD (up to 576p)</source>
+        <translation>標清（最高 576p）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Only videos with one of these resolutions, and with HDR or Dolby Vision if checked. Read from the name of the result, or stated by the indexer. Results that say nothing about it are left out.</source>
+        <translation>僅顯示具有所選解析度之一的影片；如勾選 HDR 或杜比視界，也須符合。資訊取自結果名稱或由索引器提供。沒有相關資訊的結果會被排除。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Audio Language:</source>
         <translation>音訊語言：</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+3"/>
         <source>Only files with one of these audio languages, as stated by the ed3k publisher or the indexer. Results without a stated language are left out, so eD2K and Kad results are too.</source>
         <translation>僅顯示音訊語言為所選之一的檔案，以 ed3k 發佈者或索引器聲明的為準。未聲明語言的結果會被排除，因此 eD2K 和 Kad 的結果也會被排除。</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+3"/>
+        <source>All selected languages</source>
+        <translation>所有選取的語言</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Only files that have every selected audio language, not just one of them.</source>
+        <translation>僅顯示包含全部所選音訊語言的檔案，而非只包含其中一種。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Subtitles:</source>
+        <translation>字幕:</translation>
+    </message>
+    <message>
+        <source>Only releases with subtitles in one of these languages, as stated by the indexer. Other results are left out: no other network states subtitles.</source>
+        <translation type="vanished">僅顯示索引器標明帶有所選語言之一字幕的發布。其他結果會被排除：沒有其他網路提供字幕資訊。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Availability:</source>
         <translation>可用性：</translation>
     </message>
@@ -33239,7 +33293,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>編解碼器：</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+16"/>
         <source>Min. Bitrate [Kbit/s]:</source>
         <translation>最小位元率 [Kbit/s]：</translation>
     </message>
@@ -33294,7 +33348,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>僅電影：影片的 IMDb ID，取自其 imdb.com 網址。無論發布名稱為何都能找到該影片。</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Start</source>
         <translation>開始</translation>
     </message>
@@ -33374,12 +33428,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+2"/>
-        <location line="+372"/>
+        <location line="+373"/>
         <source>No results</source>
         <translation>沒有結果</translation>
     </message>
     <message>
-        <location line="-365"/>
+        <location line="-366"/>
         <source>%1 of %2 results</source>
         <translation>%1 / %2 個結果</translation>
     </message>
@@ -33389,22 +33443,22 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>搜尋「%1」失敗：%2</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+442"/>
         <source>Added &quot;%1&quot; to the downloads.</source>
         <translation>已將「%1」加入下載。</translation>
     </message>
     <message>
-        <location line="+751"/>
+        <location line="+756"/>
         <source>&amp;Web Services</source>
         <translation>Web 服務(&amp;W)</translation>
     </message>
     <message>
-        <location line="-2028"/>
+        <location line="-2078"/>
         <source>Usenet search</source>
         <translation>Usenet 搜尋</translation>
     </message>
     <message>
-        <location line="+356"/>
+        <location line="+357"/>
         <source>&amp;Name:</source>
         <translation>名稱(&amp;N)：</translation>
     </message>
@@ -33449,7 +33503,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>合併網路</translation>
     </message>
     <message>
-        <location line="+734"/>
+        <location line="+127"/>
+        <source>Only files with subtitles in one of these languages, as stated by the ed3k publisher or the indexer. Results without stated subtitles are left out, so eD2K and Kad results are too.</source>
+        <translation>僅顯示字幕語言為所選之一的檔案，以 ed3k 發佈者或索引器聲明的為準。未聲明字幕的結果會被排除，因此 eD2K 和 Kad 的結果也會被排除。</translation>
+    </message>
+    <message>
+        <location line="+651"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation>%1 個結果 — %3 個索引站中的 %2 個</translation>
     </message>
@@ -33474,7 +33533,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>已將「%1」排入佇列，從 Usenet 下載。</translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+185"/>
         <source>Restore Search Parameters</source>
         <translation>還原搜尋參數</translation>
     </message>
@@ -33517,13 +33576,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2515"/>
+        <location line="+2563"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2515"/>
-        <location line="+2515"/>
+        <location line="-2563"/>
+        <location line="+2563"/>
         <source>Paused</source>
         <translation>已暫停</translation>
     </message>
@@ -33536,7 +33595,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">下載種子</translation>
     </message>
     <message>
-        <location line="-2655"/>
+        <location line="-2703"/>
         <location line="+159"/>
         <source>Save Torrent File...</source>
         <translation>儲存種子檔案...</translation>
@@ -33560,12 +33619,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">詳細資料...</translation>
     </message>
     <message>
-        <location line="-753"/>
+        <location line="-759"/>
         <source>No torrent indexer is configured.</source>
         <translation>尚未設定 Torrent 索引器。</translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-644"/>
         <source>Show results the server found on this network. New eD2K and Kad searches also ask the servers&apos; catalogues of it.</source>
         <translation>顯示伺服器在此網路上找到的結果。新的 eD2K 與 Kad 搜尋也會查詢伺服器的目錄。</translation>
     </message>
@@ -33578,7 +33637,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">對於種子、Usenet 或網頁發佈，僅列出名稱包含所有搜尋關鍵字的檔案。發佈本身保留。</translation>
     </message>
     <message>
-        <location line="+602"/>
+        <location line="+645"/>
         <source>No Usenet indexer is configured.</source>
         <translation>尚未設定 Usenet 索引器。</translation>
     </message>
@@ -33598,12 +33657,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>開啟索引器選項</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+123"/>
         <source>Torrent search: %1</source>
         <translation>Torrent 搜尋：%1</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+208"/>
         <source>Movies</source>
         <translation>電影</translation>
     </message>
@@ -33687,13 +33746,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">關閉所有搜尋結果</translation>
     </message>
     <message>
-        <location line="+1266"/>
+        <location line="+1300"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>預覽</translation>
     </message>
     <message>
-        <location line="-1266"/>
+        <location line="-1300"/>
         <source>Find...</source>
         <translation>尋找...</translation>
     </message>
@@ -33733,7 +33792,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">Web 服務</translation>
     </message>
     <message>
-        <location line="+432"/>
+        <location line="+434"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -33757,7 +33816,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>清除搜尋歷史</translation>
     </message>
     <message>
-        <location line="+436"/>
+        <location line="+468"/>
         <source>Preview requested - please wait</source>
         <translation>已要求預覽 - 請稍候</translation>
     </message>
@@ -33772,7 +33831,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>無法預覽 — Web 伺服器未執行或未收到串流權杖。</translation>
     </message>
     <message>
-        <location line="+396"/>
+        <location line="+410"/>
         <source>Asking servers: %1 / %2</source>
         <translation>正在詢問伺服器：%1 / %2</translation>
     </message>
@@ -33952,7 +34011,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>是</translation>
     </message>
     <message numerus="yes">
-        <location line="+337"/>
+        <location line="+344"/>
         <source>%1 (%n file(s), %2)</source>
         <translation>
             <numerusform>%1（%n 個檔案，%2）</numerusform>
@@ -33983,7 +34042,14 @@ its data can be used there (candidate files).</source>
         </translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
+        <source>Read from the name or stated by the indexer, not checked.
+HDR: high dynamic range, DV: Dolby Vision.</source>
+        <translation>取自名稱或由索引器提供，未經核實。
+HDR：高動態範圍，DV：杜比視界。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>File Name</source>
         <translation>檔案名稱</translation>
     </message>
@@ -34063,16 +34129,26 @@ its data can be used there (candidate files).</source>
         <translation>音訊語言</translation>
     </message>
     <message>
-        <location line="+581"/>
+        <location line="+1"/>
+        <source>Video Quality</source>
+        <translation>影片畫質</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Subtitles</source>
+        <translation>字幕</translation>
+    </message>
+    <message>
+        <location line="+584"/>
         <source>Same size and a like name: checked while downloading, its data is used for this
 download too (candidate files). The rows below download one of them alone.</source>
         <translation>大小相同且名稱相似：下載時校驗，其資料也用於此
 下載（候選檔案）。下方各列僅單獨下載其中之一。</translation>
     </message>
     <message>
-        <location line="-729"/>
+        <location line="-747"/>
         <location line="+86"/>
-        <location line="+58"/>
+        <location line="+71"/>
         <source>Folder</source>
         <translation>資料夾</translation>
     </message>
@@ -34092,7 +34168,7 @@ download too (candidate files). The rows below download one of them alone.</sour
         <translation>網路</translation>
     </message>
     <message>
-        <location line="+476"/>
+        <location line="+478"/>
         <source>Kad (Server)</source>
         <translation>Kad（伺服器）</translation>
     </message>
@@ -34102,7 +34178,7 @@ download too (candidate files). The rows below download one of them alone.</sour
         <translation>eD2K 用戶端</translation>
     </message>
     <message numerus="yes">
-        <location line="+75"/>
+        <location line="+78"/>
         <source>%n source(s)</source>
         <translation>
             <numerusform>%n 個來源</numerusform>
@@ -39737,7 +39813,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">未選擇下載此檔案。</translation>
     </message>
     <message numerus="yes">
-        <location line="+115"/>
+        <location line="+113"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n 個檔案，%1</numerusform>
@@ -40033,7 +40109,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">優先權</translation>
     </message>
     <message>
-        <location line="-296"/>
+        <location line="-294"/>
         <location line="+57"/>
         <source>Files</source>
         <translation>檔案</translation>
@@ -40055,7 +40131,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">上傳速度</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+203"/>
         <source>Downloaded</source>
         <translation>已下載</translation>
     </message>
@@ -40119,7 +40195,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">無法變更檔案優先權。</translation>
     </message>
     <message>
-        <location line="-259"/>
+        <location line="-257"/>
         <source>Files (%1)</source>
         <translation>檔案 (%1)</translation>
     </message>
@@ -41364,7 +41440,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+384"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+383"/>
         <location line="+405"/>
         <location line="+30"/>
         <location line="+22"/>
@@ -41373,40 +41449,40 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="-428"/>
-        <location line="+2643"/>
+        <location line="+2642"/>
         <location line="+267"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2909"/>
-        <location line="+2642"/>
+        <location line="-2908"/>
+        <location line="+2641"/>
         <location line="+268"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2909"/>
-        <location line="+2641"/>
+        <location line="-2908"/>
+        <location line="+2640"/>
         <location line="+269"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-2906"/>
-        <location line="+2910"/>
+        <location line="-2905"/>
+        <location line="+2909"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2908"/>
-        <location line="+2910"/>
+        <location line="-2907"/>
+        <location line="+2909"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-2908"/>
-        <location line="+2911"/>
+        <location line="-2907"/>
+        <location line="+2910"/>
         <source>Auto</source>
         <translation>自動</translation>
     </message>
@@ -41440,12 +41516,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     <message>
         <location line="-843"/>
         <location line="+917"/>
-        <location line="+1801"/>
+        <location line="+1808"/>
         <source>Preview</source>
         <translation>預覽</translation>
     </message>
     <message>
-        <location line="-3607"/>
+        <location line="-3613"/>
         <location line="+262"/>
         <location line="+24"/>
         <source>Preview with</source>
@@ -41476,26 +41552,26 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1846"/>
+        <location line="+1845"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>將部分匯入檔案...</translation>
     </message>
     <message>
-        <location line="-1852"/>
+        <location line="-1851"/>
         <location line="+186"/>
         <location line="+21"/>
         <source>Mass Rename...</source>
         <translation>批次重新命名...</translation>
     </message>
     <message>
-        <location line="+640"/>
+        <location line="+639"/>
         <source>Clear Completed</source>
         <translation>清除已完成</translation>
     </message>
     <message>
-        <location line="-797"/>
+        <location line="-796"/>
         <location line="+137"/>
         <location line="+20"/>
         <source>Source Handling</source>
@@ -41508,19 +41584,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1736"/>
-        <location line="+1676"/>
+        <location line="+1735"/>
+        <location line="+1683"/>
         <source>Source Limit...</source>
         <translation>來源限制...</translation>
     </message>
     <message>
-        <location line="-3409"/>
-        <location line="+3405"/>
+        <location line="-3415"/>
+        <location line="+3411"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>將所有 A4AF 來源切換到此檔案</translation>
     </message>
     <message>
-        <location line="-3403"/>
+        <location line="-3409"/>
         <source>cannot swap sources.</source>
         <translation>無法切換來源。</translation>
     </message>
@@ -41541,17 +41617,17 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>eD2K 連結...</translation>
     </message>
     <message>
-        <location line="+1735"/>
+        <location line="+1734"/>
         <source>Add Sources</source>
         <translation>加入來源</translation>
     </message>
     <message>
-        <location line="+1108"/>
+        <location line="+1112"/>
         <source>Copy File Name</source>
         <translation>複製檔案名稱</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+307"/>
         <source>Cancel the ed3k folder &quot;%1&quot;? Its files that are complete stay on disk.</source>
         <translation>取消 ed3k 資料夾「%1」？已完成的檔案會保留在磁碟上。</translation>
     </message>
@@ -41565,19 +41641,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">ed3k 集合...</translation>
     </message>
     <message>
-        <location line="-3256"/>
+        <location line="-3262"/>
         <location line="+51"/>
         <location line="+50"/>
-        <location line="+755"/>
+        <location line="+754"/>
         <location line="+1777"/>
         <location line="+18"/>
-        <location line="+124"/>
-        <location line="+116"/>
+        <location line="+128"/>
+        <location line="+119"/>
         <source>Find...</source>
         <translation>尋找...</translation>
     </message>
     <message>
-        <location line="-2881"/>
+        <location line="-2887"/>
         <location line="+44"/>
         <location line="+10"/>
         <location line="+11"/>
@@ -41631,7 +41707,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>依網路顯示用戶端。與種子或 Usenet 下載關聯之檔案的 ed3k 節點也會列在其中。</translation>
     </message>
     <message>
-        <location line="+329"/>
+        <location line="+328"/>
         <source>Clients on queue:   0</source>
         <translation>等候中的用戶端：   0</translation>
     </message>
@@ -41646,73 +41722,73 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>優先權</translation>
     </message>
     <message>
-        <location line="-2550"/>
+        <location line="-2549"/>
         <location line="+338"/>
-        <location line="+570"/>
+        <location line="+569"/>
         <source>Open Folder</source>
         <translation>開啟資料夾</translation>
     </message>
     <message>
-        <location line="-963"/>
+        <location line="-962"/>
         <location line="+340"/>
         <location line="+52"/>
-        <location line="+2229"/>
+        <location line="+2228"/>
         <source>&amp;Pause</source>
         <translation>暫停(&amp;P)</translation>
     </message>
     <message>
-        <location line="-2611"/>
+        <location line="-2610"/>
         <location line="+330"/>
-        <location line="+2283"/>
+        <location line="+2282"/>
         <source>&amp;Stop</source>
         <translation>停止(&amp;S)</translation>
     </message>
     <message>
-        <location line="-2603"/>
+        <location line="-2602"/>
         <location line="+320"/>
         <location line="+52"/>
-        <location line="+2233"/>
+        <location line="+2232"/>
         <source>&amp;Resume</source>
         <translation>繼續(&amp;R)</translation>
     </message>
     <message>
-        <location line="-2568"/>
+        <location line="-2567"/>
         <location line="+285"/>
-        <location line="+3323"/>
+        <location line="+3329"/>
         <source>&amp;Open File</source>
         <translation>開啟檔案(&amp;O)</translation>
     </message>
     <message>
-        <location line="-3593"/>
+        <location line="-3599"/>
         <location line="+2"/>
         <location line="+268"/>
         <location line="+35"/>
         <location line="+4"/>
-        <location line="+3280"/>
+        <location line="+3286"/>
         <source>Pre&amp;view</source>
         <translation>預覽(&amp;V)</translation>
     </message>
     <message>
-        <location line="-3542"/>
+        <location line="-3548"/>
         <location line="+222"/>
         <location line="+52"/>
-        <location line="+748"/>
+        <location line="+747"/>
         <location line="+1795"/>
-        <location line="+19"/>
-        <location line="+151"/>
-        <location line="+16"/>
+        <location line="+18"/>
+        <location line="+156"/>
+        <location line="+15"/>
         <source>&amp;Details...</source>
         <translation>詳細資料(&amp;D)...</translation>
     </message>
     <message>
-        <location line="-2993"/>
+        <location line="-2995"/>
         <location line="+212"/>
-        <location line="+2740"/>
+        <location line="+2743"/>
         <source>Why Is This Slow?</source>
         <translation>為什麼這麼慢？</translation>
     </message>
     <message>
-        <location line="-2947"/>
+        <location line="-2950"/>
         <location line="+207"/>
         <location line="+25"/>
         <source>Comme&amp;nts...</source>
@@ -41740,12 +41816,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     <message>
         <location line="-28"/>
         <location line="+52"/>
-        <location line="+2235"/>
+        <location line="+2234"/>
         <source>&amp;Cancel</source>
         <translation>取消(&amp;C)</translation>
     </message>
     <message>
-        <location line="-2242"/>
+        <location line="-2241"/>
         <source>Copy Download Links</source>
         <translation>複製下載連結</translation>
     </message>
@@ -41760,7 +41836,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>在此同時列出種子、Usenet 和檔案空間下載。它們仍保留在各自視窗中並照常執行。</translation>
     </message>
     <message>
-        <location line="+434"/>
+        <location line="+433"/>
         <source>Details</source>
         <translation>詳細資料</translation>
     </message>
@@ -41840,18 +41916,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     <message>
         <location line="+224"/>
         <location line="+24"/>
-        <location line="+1798"/>
+        <location line="+1805"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>無法預覽 — Web 伺服器未執行或未收到串流權杖。</translation>
     </message>
     <message>
-        <location line="-1806"/>
-        <location line="+1800"/>
+        <location line="-1813"/>
+        <location line="+1807"/>
         <source>Failed to execute: %1 %2</source>
         <translation>執行失敗：%1 %2</translation>
     </message>
     <message>
-        <location line="-1736"/>
+        <location line="-1743"/>
         <source>Please enter the new source limit for the selected file(s)!
 (set to 0 to use global setting)</source>
         <translation>請為選取的檔案輸入新的來源限制！
@@ -41878,12 +41954,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+88"/>
-        <location line="+1627"/>
+        <location line="+1634"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>無法開啟檔案 — Web 伺服器未執行或未收到串流權杖。</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1213"/>
         <source>Uploading</source>
         <translation>上傳中</translation>
     </message>
@@ -41976,20 +42052,20 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>複製位址</translation>
     </message>
     <message>
-        <location line="+52"/>
-        <location line="+156"/>
+        <location line="+55"/>
+        <location line="+157"/>
         <source>&amp;Add To Friends</source>
         <translation>加入到好友(&amp;A)</translation>
     </message>
     <message>
-        <location line="-132"/>
-        <location line="+157"/>
+        <location line="-133"/>
+        <location line="+160"/>
         <source>Send &amp;Message</source>
         <translation>傳送訊息(&amp;M)</translation>
     </message>
     <message>
-        <location line="-146"/>
-        <location line="+154"/>
+        <location line="-149"/>
+        <location line="+158"/>
         <source>&amp;View Shared Files</source>
         <translation>檢視已分享檔案(&amp;V)</translation>
     </message>
@@ -42016,9 +42092,9 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>複製 ed3k 資料夾連結</translation>
     </message>
     <message>
-        <location line="-2442"/>
+        <location line="-2449"/>
         <location line="+1796"/>
-        <location line="+169"/>
+        <location line="+173"/>
         <source>Copy ed3k Node ID</source>
         <translation>複製 ed3k Node ID</translation>
     </message>
@@ -42036,12 +42112,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
     </message>
     <message>
         <location line="-92"/>
-        <location line="+147"/>
+        <location line="+150"/>
         <source>cannot view shared files.</source>
         <translation>無法檢視已分享檔案。</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-133"/>
         <source>Unban</source>
         <translation>不禁止</translation>
     </message>
@@ -42051,7 +42127,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>複製 URL</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+118"/>
         <source>Bootstrap</source>
         <translation>啟動</translation>
     </message>
@@ -42088,8 +42164,8 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>中斷 %1 連線</translation>
     </message>
     <message>
-        <location line="-2744"/>
-        <location line="+2748"/>
+        <location line="-2750"/>
+        <location line="+2754"/>
         <source>Connect</source>
         <translation>連線</translation>
     </message>

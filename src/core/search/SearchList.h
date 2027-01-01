@@ -63,8 +63,8 @@ struct SearchListEntry {
     /// The search's source limits (meetsSourceLimits); 0 none.
     uint32 minSources = 0;
     uint32 minCompleteSources = 0;
-    /// The audio languages asked for (SearchParams::audioLanguages); empty = any.
-    QStringList audioLanguages;
+    /// The languages and video quality asked for.
+    MediaFilter media;
     std::list<std::unique_ptr<SearchFile>> files;
     /// The top-level rows of files by hash: a browsed list may hold 100k of them.
     std::unordered_map<MD4Key, SearchFile*> rowByHash;

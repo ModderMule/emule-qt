@@ -462,7 +462,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
 
     if (role == FilterRole)
         return index.column() == ColNetworks         ? networksText(r)
-             : index.column() == ColAudioLanguages   ? data(index, Qt::UserRole)
+             : index.column() == ColAudioLanguages || index.column() == ColSubtitles ? data(index, Qt::UserRole)
                                                      : data(index, Qt::DisplayRole);
     if (index.column() == ColNetworks && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole))
         return transferNetsCell(networksOf(r), role, networksText(r));
@@ -476,6 +476,13 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
 
     if (index.column() == ColAudioLanguages && role != Qt::ForegroundRole)
         return languagesOf(r, role);
+    if (index.column() == ColSubtitles && role != Qt::ForegroundRole) {
+        const SearchResultRow& from = rowStating(r, &SearchResultRow::subtitleLanguages);
+        return role == Qt::ToolTipRole && from.subtitleLanguages.isEmpty()
+            ? QVariant() : CountryFlags::languagesCell(from.subtitleLanguages, from.subtitleLanguagesOwn, role);
+    }
+    if (index.column() == ColVideoQuality && role != Qt::ForegroundRole)
+        return videoQualityCell(rowStating(r, &SearchResultRow::videoQuality).videoQuality, role);
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -563,7 +570,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         if (r.isEd3kFolder())
             return fileMarksIcon(skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), QStringLiteral("ed3kFolder"),
                                  ContainerMark::None, /*ownComment*/ false, mark, network);
-        return fileMarksIcon(r.fileType, ContainerMark::None,
+        return fileMarksIcon(r.fileType, r.fileName, ContainerMark::None,
                              /*ownComment*/ false, mark, network);
     }
 
@@ -613,6 +620,19 @@ QString SearchResultsModel::seenText(const SearchResultRow& r)
     return r.seenNames > 1 ? tr("%1 · %n name(s)", nullptr, r.seenNames).arg(since) : since;
 }
 
+QVariant SearchResultsModel::videoQualityCell(const QStringList& quality, int role)
+{
+    switch (role) {
+    case Qt::DisplayRole: return quality.join(u' ');
+    case Qt::UserRole:    return videoQualityRank(quality);
+    case Qt::ToolTipRole:
+        return quality.isEmpty() ? QVariant()
+                                 : tr("Read from the name or stated by the indexer, not checked.\n"
+                                      "HDR: high dynamic range, DV: Dolby Vision.");
+    default:              return {};
+    }
+}
+
 QVariant SearchResultsModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
@@ -639,6 +659,8 @@ QVariant SearchResultsModel::headerData(int section, Qt::Orientation orientation
     case ColLocalFolder:  return tr("Local Folder");
     case ColNetworks:     return tr("Networks");
     case ColAudioLanguages: return tr("Audio Languages");
+    case ColVideoQuality: return tr("Video Quality");
+    case ColSubtitles:    return tr("Subtitles");
     default:              return {};
     }
 }
@@ -1129,18 +1151,21 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
 
 QVariant SearchResultsModel::languagesOf(const SearchResultRow& r, int role) const
 {
-    const SearchResultRow* from = &r;
-    if (r.audioLanguages.isEmpty()) {
-        const auto twins = twinsOf(r);
-        const auto it = std::ranges::find_if(twins, [](const SearchResultRow* t) { return !t->audioLanguages.isEmpty(); });
-        if (it != twins.end())
-            from = *it;
-    }
+    const SearchResultRow& from = rowStating(r, &SearchResultRow::audioLanguages);
     // no "unknown" on what has no sound
-    if (role == Qt::ToolTipRole && from->audioLanguages.isEmpty()
+    if (role == Qt::ToolTipRole && from.audioLanguages.isEmpty()
         && r.fileType != QLatin1StringView(ED2KFTSTR_VIDEO) && r.fileType != QLatin1StringView(ED2KFTSTR_AUDIO))
         return {};
-    return CountryFlags::languagesCell(from->audioLanguages, from->audioLanguagesOwn, role);
+    return CountryFlags::languagesCell(from.audioLanguages, from.audioLanguagesOwn, role);
+}
+
+const SearchResultRow& SearchResultsModel::rowStating(const SearchResultRow& r, QStringList SearchResultRow::* list) const
+{
+    if (!(r.*list).isEmpty())
+        return r;
+    const auto twins = twinsOf(r);
+    const auto it = std::ranges::find_if(twins, [list](const SearchResultRow* t) { return !(t->*list).isEmpty(); });
+    return it != twins.end() ? **it : r;
 }
 
 QList<TransferNet> SearchResultsModel::networksOf(const SearchResultRow& r) const

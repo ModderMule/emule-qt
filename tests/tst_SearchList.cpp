@@ -104,6 +104,7 @@ private slots:
     void addToList_fileTypeFilter();
     void addToList_sourceLimits();
     void addToList_audioLanguages();
+    void addToList_videoQuality();
     void addToList_capsDistinctFilesPerSearch();
     void removeResults_clearsSearch();
     void processSearchAnswer_tcp();
@@ -772,6 +773,37 @@ void tst_SearchList::addToList_audioLanguages()
     QCOMPARE(add(3, {}), 2u);   // a listed file takes every answer
     const uint8 hash[16]{3};
     QCOMPARE(list.searchFileByHash(hash, id)->sourceCount(), 2u);
+}
+
+void tst_SearchList::addToList_videoQuality()
+{
+    SearchList list;
+    SearchParams params;
+    params.type = SearchType::Ed2kServer;
+    params.videoQuality = {QStringLiteral("1080p")};
+    const uint32 id = list.newSearch({}, params);
+    const auto add = [&](int n, const QString& name, const QString& resolution = {}, const QStringList& subtitles = {}) {
+        auto* f = new SearchFile;
+        uint8 hash[16]{};
+        hash[0] = static_cast<uint8>(n);
+        f->setFileHash(hash);
+        f->setFileName(name);
+        f->setFileSize(EMFileSize(1000));
+        f->setSourceCount(1);
+        f->setStatedResolution(resolution);
+        f->addSubtitleLanguages(subtitles);
+        f->setSearchID(id);
+        list.addToList(f);
+        return list.foundFiles(id);
+    };
+    QCOMPARE(add(1, QStringLiteral("a.720p.mkv")), 0u);
+    QCOMPARE(add(2, QStringLiteral("a.mkv")), 0u);   // says nothing
+    QCOMPARE(add(3, QStringLiteral("a.1080p.mkv")), 1u);
+    QCOMPARE(add(4, QStringLiteral("a.mkv"), QStringLiteral("1080p")), 2u);
+    // a later answer adds what the first lacked
+    QCOMPARE(add(3, QStringLiteral("a.1080p.mkv"), {}, {QStringLiteral("German")}), 2u);
+    const uint8 hash[16]{3};
+    QCOMPARE(list.searchFileByHash(hash, id)->subtitleLanguages(), QStringList{QStringLiteral("de")});
 }
 
 void tst_SearchList::addToList_sourceLimits()

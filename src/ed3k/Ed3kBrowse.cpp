@@ -65,6 +65,7 @@ QByteArray fileProto(const ffi::FileInfo& f)
     tag(13, f.title);
     tag(14, f.codec);
     tag(15, f.audioLangs);
+    tag(16, f.subLangs);
     return w.data();
 }
 
@@ -116,6 +117,7 @@ std::optional<ffi::FoundFile> readFile(QByteArrayView data)
             case 13: f.title = text(); break;
             case 14: f.codec = text(); break;
             case 15: f.audioLangs = text(); break;
+            case 16: f.subLangs = text(); break;
             default: break;
             }
         } else if (!r.skip(wire)) {

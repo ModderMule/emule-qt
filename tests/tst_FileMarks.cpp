@@ -7,10 +7,12 @@
 /// bytes say. Only the first is an opinion, and only the first is what the
 /// "indicate ratings" preference is about.
 
+#include "app/SkinIcons.h"
 #include "controls/DownloadListModel.h"
 #include "controls/SharedFilesModel.h"
 #include "prefs/Preferences.h"
 #include "utils/ColumnTooltip.h"
+#include "utils/FileTypeIcons.h"
 #include "utils/RatingIcons.h"
 
 #include <QIcon>
@@ -35,6 +37,7 @@ private slots:
     void aNetworkBadgeFollowsTheTypeIcon();
     void anEmptyBadgeKeepsTheSlot();
     void tabbedTooltipLinesBecomeAlignedColumns();
+    void systemIconsAreAnOption();
 
 private:
     [[nodiscard]] static QImage renderOf(const QIcon& icon);
@@ -292,6 +295,42 @@ void tst_FileMarks::tabbedTooltipLinesBecomeAlignedColumns()
 
     // Untabbed text is left alone
     QCOMPARE(columnTooltipHtml(QStringLiteral("plain")), QStringLiteral("plain"));
+}
+
+void tst_FileMarks::systemIconsAreAnOption()
+{
+    const QString video = QStringLiteral("Video");
+    const QImage ours = renderOf(fileTypeIcon(video));
+    QCOMPARE(renderOf(fileIcon(video, QStringLiteral("a.mpg")).icon), ours);   // off
+
+    setSystemFileIcons(true);
+    const auto off = qScopeGuard([] {
+        setSystemFileIcons(false);
+        SkinIcons::instance().setFiles({});
+    });
+    // nothing registered, or no extension at all: our icon
+    for (const char* name : {"a.emuleqtnothing", "a", "Release.2026.x264-GRP"}) {
+        const FileIcon icon = fileIcon(video, QString::fromLatin1(name));
+        QCOMPARE(icon.key, video);
+        QCOMPARE(renderOf(icon.icon), ours);
+    }
+    QCOMPARE(fileIcon(QStringLiteral("EmuleCollection"), QStringLiteral("a.emulecollection")).key,
+             QStringLiteral("EmuleCollection"));
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // every desktop knows .txt
+    const FileIcon text = fileIcon(QStringLiteral("Doc"), QStringLiteral("a.TXT"));
+    QCOMPARE(text.key, QStringLiteral(".txt"));
+    QVERIFY(renderOf(text.icon) != renderOf(fileTypeIcon(QStringLiteral("Doc"))));
+    // marks go beside it, and do not mix up two extensions of one type
+    const auto marked = [](const char* name) {
+        return renderOf(fileMarksIcon(QStringLiteral("Doc"), QString::fromLatin1(name),
+                                      ContainerMark::Fake, false, FileMark::None));
+    };
+    QVERIFY(marked("a.txt") != marked("a.emuleqtnothing"));
+    // a skin's icon for the type wins
+    SkinIcons::instance().setFiles({{QStringLiteral("searchfiletype_document"), QStringLiteral(":/icons/FileTypeAny.ico")}});
+    QCOMPARE(fileIcon(QStringLiteral("Doc"), QStringLiteral("a.txt")).key, QStringLiteral("Doc"));
+#endif
 }
 
 QTEST_MAIN(tst_FileMarks)

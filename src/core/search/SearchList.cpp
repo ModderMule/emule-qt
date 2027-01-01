@@ -67,7 +67,7 @@ uint32 SearchList::newSearch(const QString& resultFileType, const SearchParams& 
     entry.keywords = searchKeywordTokens(params.expression);
     entry.minSources = params.availability;
     entry.minCompleteSources = params.completeSources;
-    entry.audioLanguages = params.audioLanguages;
+    entry.media = params;
     m_fileLists.push_back(std::move(entry));
 
     m_foundFilesCount[m_currentSearchID] = 0;
@@ -145,7 +145,7 @@ void SearchList::setSourceLimits(uint32 searchID, const SearchParams& params)
     if (SearchListEntry* entry = findEntry(searchID)) {
         entry->minSources = params.availability;
         entry->minCompleteSources = params.completeSources;
-        entry->audioLanguages = params.audioLanguages;
+        entry->media = params;
     }
 }
 
@@ -569,8 +569,9 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         && !meetsSourceLimits(*fileOwner, entry->minSources, entry->minCompleteSources))
         return;
 
-    // servers, Kad and ed3k nodes of before the field don't filter by language
-    if (!parent && !clientResponse && !languagesMatch(fileOwner->audioLanguages(), entry->audioLanguages))
+    // servers and Kad know neither languages nor quality; ed3k nodes only "any of" the audio languages
+    if (!parent && !clientResponse && !entry->media.isEmpty()
+        && !entry->media.matches(fileOwner->audioLanguages(), fileOwner->subtitleLanguages(), fileOwner->videoQuality()))
         return;
 
     // Per-search cap on distinct files: flood guard, known files still merge.
@@ -631,6 +632,9 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         for (const auto& server : fileOwner->servers())
             parent->addServer(server);
         parent->addAudioLanguages(fileOwner->audioLanguages());
+        parent->addSubtitleLanguages(fileOwner->subtitleLanguages());
+        if (parent->statedResolution().isEmpty())
+            parent->setStatedResolution(fileOwner->statedResolution());
         // found by a server and an indexer: either can give the file
         if (parent->meta().indexerResult.isEmpty() && !fileOwner->meta().indexerResult.isEmpty())
             parent->setIndexerResult(fileOwner->meta().indexerResult);

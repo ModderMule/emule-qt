@@ -84,6 +84,7 @@ static void unixSignalHandler(int)
 #include "utils/MessageBoxButtonOrder.h"
 #include "utils/SpinBoxWidth.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileTypeIcons.h"
 #include "utils/FileAssociation.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/StatusBarNotifier.h"
@@ -1102,6 +1103,7 @@ int main(int argc, char* argv[])
     if (!cli.screenshotMode())
         eMule::theUiState.countStart();
     eMule::CountryFlags::setSettings(eMule::theUiState.showCountryFlags());
+    eMule::setSystemFileIcons(eMule::theUiState.systemFileIcons());
 
     // Start the core now, so it loads while the window is built instead of after.
     // After the seeding above: the daemon seeds the same files. A core that is

@@ -26,7 +26,7 @@ namespace eMule::ed3k {
 
 namespace {
 
-constexpr qsizetype kQueryLangsMax = 128;   // Query.audio_langs (Protocol.md §10.3)
+constexpr qsizetype kQueryLangsMax = 128;   // Query.audio_langs, sub_langs each (Protocol.md §10.3)
 
 QByteArray bytesOf(std::span<const std::uint8_t> b)
 {
@@ -221,6 +221,8 @@ std::unique_ptr<SearchFile> Ed3kSearch::toSearchFile(const ::ed3k::FoundFile& fo
     // cleaned there: unknown tags dropped, each language once
     if (!found.audioLangs.empty())
         file->addAudioLanguages({QString::fromUtf8(found.audioLangs.data(), qsizetype(found.audioLangs.size()))});
+    if (!found.subLangs.empty())
+        file->addSubtitleLanguages({QString::fromUtf8(found.subLangs.data(), qsizetype(found.subLangs.size()))});
     file->setEd3k(bytesOf(found.root.bytes), found.ed2k ? bytesOf(*found.ed2k) : QByteArray());
     // AUTHOR of filter lists: the record's publisher (filter-list.md §1)
     file->setEd3kPublisher(bytesOf(found.publisher.bytes));
@@ -295,6 +297,8 @@ int Ed3kSearch::rejudge()
     // older nodes ignore it: SearchList checks every row too, also when it is over the limit
     if (const QByteArray langs = params.audioLanguages.join(u',').toUtf8(); langs.size() <= kQueryLangsMax)
         f.audioLangs = langs.toStdString();
+    if (const QByteArray langs = params.subtitleLanguages.join(u',').toUtf8(); langs.size() <= kQueryLangsMax)
+        f.subLangs = langs.toStdString();
     return f;
 }
 
@@ -345,6 +349,7 @@ void Ed3kSearch::startMetaSearch(uint32 searchID, SearchType type, const SearchP
         filter.ext = "ed3klive";
         filter.exts.clear();
         filter.audioLangs.clear();   // a channel's language is in its file, not in the record
+        filter.subLangs.clear();
         filter.maxSize = filter.maxSize == 0 ? Ed3kLiveFiles::kFileMax : std::min<std::uint64_t>(filter.maxSize, Ed3kLiveFiles::kFileMax);
     }
     // hops.md §1 global switch: while hiding the anonymous node searches (through a last hop).
@@ -662,8 +667,12 @@ void Ed3kSearch::onNamesFound(const QByteArray& root, const ::ed3k::event::KadFo
         take(rec.shown.album, f.album);
         take(rec.shown.title, f.title);
         take(rec.shown.codec, f.codec);
-        if (rec.shown.audioLangs.isEmpty() && !f.audioLangs.empty())
-            rec.shown.audioLangs = normalizedLanguages({QString::fromUtf8(f.audioLangs.data(), qsizetype(f.audioLangs.size()))}).join(QStringLiteral(", "));
+        const auto takeLangs = [](QString& field, const std::string& v) {
+            if (field.isEmpty() && !v.empty())
+                field = normalizedLanguages({QString::fromUtf8(v.data(), qsizetype(v.size()))}).join(QStringLiteral(", "));
+        };
+        takeLangs(rec.shown.audioLangs, f.audioLangs);
+        takeLangs(rec.shown.subLangs, f.subLangs);
         if (rec.shown.duration == 0)
             rec.shown.duration = f.duration;
         if (rec.shown.bitrate == 0)
@@ -714,7 +723,7 @@ bool Ed3kSearch::retryNames(const QByteArray& root)
     const std::vector<FoundName> names = namesOf(root);
     const bool tagged = std::ranges::any_of(names, [](const FoundName& n) {
         return n.duration || n.bitrate || !n.artist.isEmpty() || !n.album.isEmpty() || !n.title.isEmpty() || !n.codec.isEmpty()
-            || !n.audioLangs.isEmpty();
+            || !n.audioLangs.isEmpty() || !n.subLangs.isEmpty();
     });
     const int left = kNameRetryWords - run->second.retried;
     if (tagged || left <= 0)

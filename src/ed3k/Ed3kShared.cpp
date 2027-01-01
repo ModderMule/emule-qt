@@ -56,7 +56,7 @@ constexpr qint64 kCopyChunk = 1 << 20;
 constexpr qsizetype kNickMax = 64;
 constexpr qsizetype kMediaTagMax = 128;
 constexpr qsizetype kCodecMax = 32;
-constexpr qsizetype kAudioLangsMax = 64;
+constexpr qsizetype kLangsMax = 64;
 /// the index while hashing: rewritten at most this often (values are on disk at once)
 constexpr int kHashRunSaveDelayMs = 30'000;
 /// a file read this long is named in the progress line (a cloud mount: minutes per file)
@@ -248,8 +248,9 @@ std::optional<SharedEntry> Ed3kShared::entryOf(const KnownFile& file)
     extra.album = clipUtf8(file.getStrTagValue(FT_MEDIA_ALBUM), kMediaTagMax);
     extra.title = clipUtf8(file.getStrTagValue(FT_MEDIA_TITLE), kMediaTagMax);
     e.codec = clipUtf8(file.getStrTagValue(FT_MEDIA_CODEC), kCodecMax);
-    e.audioLangs = clipLangs(file.getStrTagValue(FT_AUDIOLANGUAGES), kAudioLangsMax);
-    if (!extra.comment.isEmpty() || !extra.artist.isEmpty() || !extra.album.isEmpty() || !extra.title.isEmpty())
+    e.audioLangs = clipLangs(file.getStrTagValue(FT_AUDIOLANGUAGES), kLangsMax);
+    extra.subLangs = clipLangs(file.getStrTagValue(FT_SUBTITLELANGUAGES), kLangsMax);
+    if (!extra.comment.isEmpty() || !extra.subLangs.isEmpty() || !extra.artist.isEmpty() || !extra.album.isEmpty() || !extra.title.isEmpty())
         e.extra = std::move(extra);
     e.ed3kOnly = file.isEd3kOnly();
     e.fileDate = file.utcFileDate();
@@ -1228,6 +1229,7 @@ ffi::FileInfo Ed3kShared::fileInfoOf(const File& f, const ffi::Root& root, std::
     info.title = utf8(f.entry.extra->title);
     info.codec = utf8(f.entry.codec);
     info.audioLangs = utf8(f.entry.audioLangs);
+    info.subLangs = utf8(f.entry.extra->subLangs);
     return info;
 }
 
@@ -1617,6 +1619,7 @@ void Ed3kShared::refreshPriorities()
                 extra.artist = e->extra->artist;
                 extra.album = e->extra->album;
                 extra.title = e->extra->title;
+                extra.subLangs = e->extra->subLangs;
             }
             if (c != m_cache.end() && f.keywords && !f.declined && !m_holdBack)
                 (void)publishShared(fileInfoOf(f, c->second.root, c->second.size));

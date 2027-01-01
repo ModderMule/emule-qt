@@ -1205,7 +1205,7 @@ void tst_KnownFile::upgrade_doesOnlyTheWorkAFileMissed()
     thePrefs.setHashingDiskLoad(load);
 }
 
-// #360: audio tracks only, each language once; back from known.met without opening the file
+// #360: audio and subtitle tracks apart, each language once; back from known.met without opening the file
 void tst_KnownFile::audioLanguages_areKeptInKnownMet()
 {
     eMule::testing::TempDir tmpDir;
@@ -1228,6 +1228,7 @@ void tst_KnownFile::audioLanguages_areKeptInKnownMet()
     }
     file.applyMetaData({.readable = true, .info = info});
     QCOMPARE(file.getStrTagValue(FT_AUDIOLANGUAGES), QStringLiteral("fr,en"));
+    QCOMPARE(file.getStrTagValue(FT_SUBTITLELANGUAGES), QStringLiteral("de"));
 
     SafeMemFile out;
     QVERIFY(file.writeToFile(out));
@@ -1235,8 +1236,10 @@ void tst_KnownFile::audioLanguages_areKeptInKnownMet()
     KnownFile reloaded;
     QVERIFY(reloaded.loadFromFile(in));
     QCOMPARE(reloaded.getStrTagValue(FT_AUDIOLANGUAGES), QStringLiteral("fr,en"));
+    QCOMPARE(reloaded.getStrTagValue(FT_SUBTITLELANGUAGES), QStringLiteral("de"));
     reloaded.removeMetaDataTags();
     QVERIFY(!reloaded.getTag(FT_AUDIOLANGUAGES));
+    QVERIFY(!reloaded.getTag(FT_SUBTITLELANGUAGES));
 }
 
 // The fake-file verdict comes back from known.met without opening the file (big shares)

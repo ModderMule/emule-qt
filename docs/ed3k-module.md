@@ -1065,11 +1065,11 @@ Not fed to the core's `ConnectionChecker`, which takes eD2K Kad state only.
 `Ed3kSearch`, made by `DaemonApp`). `Ed3kSearch` calls `Engine::search(expression, Filter{ext,
 minSize, maxSize, minSources = availability})`; the `KadFound` of that lookup (others' lookups
 are left alone) becomes `SearchFile` rows (`addMetaSearchResult`): name, size, sources,
-complete = sources − partial, length/bitrate tags, audio languages (`FileInfo.audio_langs`,
-published by `Ed3kShared` from `FT_AUDIOLANGUAGES`, 64 B, files shared before get it through
-`SharedFileUpgrade.h`; `SearchParams::audioLanguages` goes out as
-`Query.audio_langs` and `SearchList::addToList` checks each new row again, whatever network it is
-from: older nodes ignore the field, a row without languages is left out), hash = the root's first 16 bytes, and
+complete = sources − partial, length/bitrate tags, audio and subtitle languages (`FileInfo.audio_langs`,
+`sub_langs`, published by `Ed3kShared` from `FT_AUDIOLANGUAGES`, `FT_SUBTITLELANGUAGES`, 64 B each, files
+shared before get them through `SharedFileUpgrade.h`; `MediaFilter::audioLanguages`, `subtitleLanguages`
+(of `SearchParams`) go out as `Query.audio_langs`, `sub_langs` and `SearchList::addToList` checks each new row again, whatever network it is
+from: older nodes ignore the fields, a row without languages is left out), hash = the root's first 16 bytes, and
 `SearchFile::setEd3k(root, ed2k)`. `GetSearchResults` shows them as `metaKind` 7 with
 `ed3kRoot` (`ed3kEd2k` when the publisher named one). One answer ends the search; none after
 90 s ends it too. The GUI marks the rows with the Kad icon (no ed3k icon, no MFC original) and

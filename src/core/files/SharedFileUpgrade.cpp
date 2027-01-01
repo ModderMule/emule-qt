@@ -45,6 +45,7 @@ constexpr Step kSteps[] = {
     {2, SharedFileUpgrade::MediaInfo, anyFile},     // misnamed containers are read
     {3, SharedFileUpgrade::MediaInfo, anyFile},     // Ogg video
     {4, SharedFileUpgrade::MediaInfo, mediaFile},   // audio languages (#360)
+    {5, SharedFileUpgrade::MediaInfo, mediaFile},   // subtitle languages (#360)
 };
 static_assert(std::ranges::is_sorted(kSteps, {}, &Step::version));
 static_assert(std::ranges::rbegin(kSteps)->version == kSharedFileVersion);

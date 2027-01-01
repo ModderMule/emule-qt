@@ -248,6 +248,38 @@ private slots:
         QCOMPARE(languages->checkedValues(), (QStringList{QStringLiteral("de"), QStringLiteral("pt-BR")}));
     }
 
+    /// Quality is read from names: any method. Subtitles: ed3k and indexers. "All" from two languages on.
+    void mediaFilters()
+    {
+        const bool ed3k = thePrefs.ed3kEnabled();
+        const auto restore = qScopeGuard([&] { thePrefs.setEd3kEnabled(ed3k); });
+        thePrefs.setEd3kEnabled(true);
+        SearchPanel panel;
+        auto* quality = panel.findChild<CheckComboBox*>(QStringLiteral("videoQualityFilter"));
+        auto* subtitles = panel.findChild<CheckComboBox*>(QStringLiteral("subtitleLanguageFilter"));
+        auto* languages = panel.findChild<CheckComboBox*>(QStringLiteral("audioLanguageFilter"));
+        auto* all = panel.findChild<QCheckBox*>(QStringLiteral("allAudioLanguages"));
+        auto* codec = panel.findChild<QComboBox*>(QStringLiteral("codecFilter"));
+        QVERIFY(quality && subtitles && languages && all && codec);
+        QCOMPARE(codec->currentText(), QString());
+        QVERIFY(codec->findText(QStringLiteral("hevc")) >= 0);
+        panel.selectMethod(int(SearchType::Kademlia));
+        QVERIFY(!quality->isHidden());
+        QVERIFY(subtitles->isHidden());
+        QVERIFY(all->isHidden());
+        panel.selectMethod(int(SearchType::Ed3k));
+        QVERIFY(!subtitles->isHidden());
+        panel.selectMethod(int(SearchType::Ed3kLive));
+        QVERIFY(subtitles->isHidden());
+        panel.selectMethod(int(SearchType::UsenetIndexer));
+        QVERIFY(!quality->isHidden());
+        QVERIFY(!subtitles->isHidden());
+        languages->setCheckedValues({QStringLiteral("fr")});
+        QVERIFY(all->isHidden());
+        languages->setCheckedValues({QStringLiteral("fr"), QStringLiteral("en")});
+        QVERIFY(!all->isHidden());
+    }
+
     /// An Automatic tab: its own icon with Merge networks on, else the network used
     void automaticTabIcon()
     {

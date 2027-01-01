@@ -6,6 +6,7 @@
 /// Encapsulates all user-specified search criteria and filter options.
 /// Supports serialization for persisting active search tabs.
 
+#include "media/MediaFilter.h"
 #include "utils/Types.h"
 
 #include <QString>
@@ -135,7 +136,9 @@ struct AutoSearchState {
 // SearchParams — all parameters for a single search query
 // ---------------------------------------------------------------------------
 
-struct SearchParams {
+/// The MediaFilter part (audio and subtitle languages, video quality) is checked on every new
+/// result; of it only the languages are also asked of ed3k nodes. Not persisted.
+struct SearchParams : MediaFilter {
     SearchParams() = default;
 
     /// Deserialize from a FileDataIO stream (partial — for persistence).
@@ -164,9 +167,6 @@ struct SearchParams {
     QString title;
     QString album;
     QString artist;
-    /// Audio languages, any of which matches (short tags, languagesMatch); empty = any. A result
-    /// that states none is left out: only ed3k and indexers state them. Not persisted.
-    QStringList audioLanguages;
 
     // Special / tab title
     QString specialTitle;       ///< Special title for persisted searches

@@ -212,6 +212,7 @@ void UiState::load(const QString& configDir)
         m_startCount = root["startCount"].as<int>(m_startCount);
         m_lowIdHintDisabled = root["lowIdHintDisabled"].as<bool>(m_lowIdHintDisabled);
         m_showCountryFlags = root["showCountryFlags"].as<bool>(m_showCountryFlags);
+        m_systemFileIcons = root["systemFileIcons"].as<bool>(m_systemFileIcons);
         m_showTaskbarProgress = root["showTaskbarProgress"].as<bool>(m_showTaskbarProgress);
         m_mainAlwaysOnTop = root["mainAlwaysOnTop"].as<bool>(m_mainAlwaysOnTop);
         m_showDownloadStatusFilter = root["showDownloadStatusFilter"].as<bool>(m_showDownloadStatusFilter);
@@ -402,6 +403,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "startCount" << YAML::Value << m_startCount;
     out << YAML::Key << "lowIdHintDisabled" << YAML::Value << lowIdHintDisabled();
     out << YAML::Key << "showCountryFlags" << YAML::Value << m_showCountryFlags;
+    out << YAML::Key << "systemFileIcons" << YAML::Value << m_systemFileIcons;
     out << YAML::Key << "showTaskbarProgress" << YAML::Value << m_showTaskbarProgress;
     out << YAML::Key << "mainAlwaysOnTop" << YAML::Value << m_mainAlwaysOnTop;
     out << YAML::Key << "showDownloadStatusFilter" << YAML::Value << m_showDownloadStatusFilter;

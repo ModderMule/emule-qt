@@ -172,8 +172,7 @@ const QString kArticleCheckPrefix = QStringLiteral("\x01check:");
     if (const QString ext = name.mid(dot + 1); dot > 0 && ext.size() >= 3
         && std::ranges::all_of(ext, [](QChar c) { return c.isDigit(); }))
         base = name.left(dot);   // x.iso.001
-    const ED2KFileType type = getED2KFileTypeID(base);
-    return type == ED2KFileType::Archive || type == ED2KFileType::CDImage;
+    return isListableArchive(base);
 }
 
 /// Bytes landed for @p st, but its file (published or scratch) is not on disk: moved or deleted

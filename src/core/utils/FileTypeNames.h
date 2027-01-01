@@ -36,6 +36,12 @@ enum class ED2KFileType : std::uint8_t {
 /// A movie, an archive or an .iso by name (MFC IsPreviewableFileType).
 [[nodiscard]] bool isPreviewableName(const QString& fileName);
 
+/// An archive or disc image by name whose contents can be listed: no .par2, .sub, .pak, ...
+[[nodiscard]] bool isListableArchive(const QString& fileName);
+
+/// Its extension is also a plain word ("Libro.it", "My.Movie"): no proof of a file type.
+[[nodiscard]] bool hasWordExtension(const QString& fileName);
+
 /// The type string a file is published and searched under: archives and CD images
 /// go as "Pro". Empty for Any. MFC GetED2KFileTypeSearchTerm.
 [[nodiscard]] QString ed2kFileTypeSearchTerm(ED2KFileType type);
@@ -49,6 +55,11 @@ enum class ED2KFileType : std::uint8_t {
 
 /// Return the ED2K file type string constant for a filename (e.g. "Audio", "Video").
 [[nodiscard]] QString getFileTypeByName(const QString& fileName);
+
+/// The `filetype_*` sprite suffix for a name — MFC _GetWebImageNameForFileType
+/// (srchybrid/WebServer.cpp:4157-4188). Note IMAGE maps to "picture", not
+/// "image": that is what the shipped sprite is called.
+[[nodiscard]] QString webFileTypeToken(const QString& fileName);
 
 /// A file against a type filter ("Video", "Arc", ...; empty: all). @p type: its known type,
 /// where "Pro" also stands for archives and CD images: then the name tells.

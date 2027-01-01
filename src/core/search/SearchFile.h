@@ -290,6 +290,14 @@ public:
     /// Audio languages an indexer or an ed3k publisher states ("fr", "pt-BR"); unverified.
     [[nodiscard]] const QStringList& audioLanguages() const { return m_audioLanguages; }
     void addAudioLanguages(const QStringList& stated);
+    /// Subtitle languages an indexer or an ed3k publisher states; unverified.
+    [[nodiscard]] const QStringList& subtitleLanguages() const { return m_subtitleLanguages; }
+    void addSubtitleLanguages(const QStringList& stated);
+    /// "1080p": an indexer's word, goes before the name's (videoResolutionOf); empty = not stated.
+    [[nodiscard]] const QString& statedResolution() const { return m_statedResolution; }
+    void setStatedResolution(const QString& resolution) { m_statedResolution = resolution; }
+    /// {"2160p", "DV", "HDR"}: from the name and statedResolution().
+    [[nodiscard]] QStringList videoQuality() const;
 
     // --- GUI parent/child hierarchy ---
 
@@ -363,6 +371,8 @@ private:
     uint64 m_ed3kSetSize = 0;
     Ed3kJudged m_ed3kJudged;
     QStringList m_audioLanguages;
+    QStringList m_subtitleLanguages;
+    QString m_statedResolution;
 };
 
 } // namespace eMule

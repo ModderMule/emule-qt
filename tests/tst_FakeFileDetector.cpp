@@ -255,7 +255,8 @@ void tst_FakeFileDetector::mediaDoubleExtension()
 
     // Not a double extension, or a container that may hold the video
     for (const char* name : {"Some Film 2024.mkv", "Cover.jpg", "Some Film.avi.rar",
-                             "Mr. Smith.jpg", ".mp4.jpg", "Some Film.mp4.mkv"}) {
+                             "Mr. Smith.jpg", ".mp4.jpg", "Some Film.mp4.mkv",
+                             "Some Film.avi.nfo", "Some Film.avi.srt", "Un Libro.it.pdf"}) {
         in.name = QString::fromLatin1(name);
         QVERIFY2(!assess(in).has(FakeReason::MediaDoubleExtension), name);
     }

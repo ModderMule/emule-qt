@@ -69,6 +69,10 @@ void applyAttr(IndexerResult& row, QStringView key, QStringView value)
             row.categoryIds.append(id);
     } else if (key == QLatin1String("language")) {
         row.audioLanguages = normalizedLanguages(row.audioLanguages + QStringList{value.toString()});
+    } else if (key == QLatin1String("subs")) {
+        row.subtitleLanguages = normalizedLanguages(row.subtitleLanguages + QStringList{value.toString()});
+    } else if (key == QLatin1String("resolution")) {
+        row.resolution = videoResolutionOf(value.toString());
     } else if (key == QLatin1String("guid")) {
         if (row.guid.isEmpty())
             row.guid = value.toString();

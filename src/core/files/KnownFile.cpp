@@ -1115,14 +1115,18 @@ void KnownFile::applyMetaData(const MetaDataRead& read)
     if (!info.title.isEmpty())
         addTagUnique(Tag(FT_MEDIA_TITLE, info.title.left(kMaxED2KMetaTagLen)));
 
-    // FT_AUDIOLANGUAGES — published over ed3k only (Ed3kShared), never as an eD2K / Kad tag
-    QStringList languages;
-    for (const MediaTrack& track : info.tracks)
-        if (track.kind == MediaTrack::Kind::Audio)
-            languages.append(track.language);
-    languages = normalizedLanguages(languages);
-    if (!languages.isEmpty())
-        addTagUnique(Tag(FT_AUDIOLANGUAGES, languages.join(u',')));
+    // published over ed3k only (Ed3kShared), never as an eD2K / Kad tag
+    const auto addLanguages = [&](MediaTrack::Kind kind, uint8 tag) {
+        QStringList languages;
+        for (const MediaTrack& track : info.tracks)
+            if (track.kind == kind)
+                languages.append(track.language);
+        languages = normalizedLanguages(languages);
+        if (!languages.isEmpty())
+            addTagUnique(Tag(tag, languages.join(u',')));
+    };
+    addLanguages(MediaTrack::Kind::Audio, FT_AUDIOLANGUAGES);
+    addLanguages(MediaTrack::Kind::Subtitle, FT_SUBTITLELANGUAGES);
 
     // Only a file that got a tag carries a version (MFC KnownFile.cpp:1480-1540):
     // the version is what makes the publishers look for media tags at all.
@@ -1165,7 +1169,8 @@ void KnownFile::removeMetaDataTags()
 {
     static constexpr uint8 mediaTagIds[] = {
         FT_MEDIA_ARTIST, FT_MEDIA_ALBUM, FT_MEDIA_TITLE,
-        FT_MEDIA_LENGTH, FT_MEDIA_BITRATE, FT_MEDIA_CODEC, FT_AUDIOLANGUAGES
+        FT_MEDIA_LENGTH, FT_MEDIA_BITRATE, FT_MEDIA_CODEC, FT_AUDIOLANGUAGES,
+        FT_SUBTITLELANGUAGES
     };
     for (auto id : mediaTagIds)
         deleteTag(id);

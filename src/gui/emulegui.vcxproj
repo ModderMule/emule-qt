@@ -189,6 +189,7 @@
     <ClCompile Include="dialogs\UsenetDetailsDialog.cpp" />
     <ClCompile Include="utils\FileAssociation.cpp" />
     <ClCompile Include="utils\FileTypeIcons.cpp" />
+    <ClCompile Include="utils\SystemFileIcon.cpp" />
     <ClCompile Include="utils\NzbAdd.cpp" />
     <ClCompile Include="utils\MetaResultActions.cpp" />
     <ClCompile Include="utils\ArchiveContentsIpc.cpp" />
@@ -457,6 +458,7 @@
     <ClInclude Include="utils\PanelLayout.h" />
     <ClInclude Include="utils\FileAssociation.h" />
     <ClInclude Include="utils\FileTypeIcons.h" />
+    <ClInclude Include="utils\SystemFileIcon.h" />
     <ClInclude Include="controls\ConfidenceStyle.h" />
     <ClInclude Include="controls\KnownTypeStyle.h" />
     <ClInclude Include="utils\NzbAdd.h" />

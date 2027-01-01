@@ -787,6 +787,7 @@ std::optional<QCborMap> memoryDetailsOf([[maybe_unused]] const QString& hexRoot,
         number(QStringLiteral("Bitrate"), &ed3k::Ed3kSearch::FoundName::bitrate);
         text(QStringLiteral("Codec"), &ed3k::Ed3kSearch::FoundName::codec);
         text(QStringLiteral("Audio Languages"), &ed3k::Ed3kSearch::FoundName::audioLangs);
+        text(QStringLiteral("Subtitles"), &ed3k::Ed3kSearch::FoundName::subLangs);
     }
     m.insert(QStringLiteral("sourceNames"), names);
     m.insert(QStringLiteral("tags"), tags);

@@ -158,6 +158,7 @@ SOURCES += \
     media/FrameGrabThread.cpp \
     media/ContainerSniffer.cpp \
     media/MediaContainers.cpp \
+    media/MediaFilter.cpp \
     media/MediaInfo.cpp \
     media/PreviewApps.cpp \
     media/PreviewThread.cpp \
@@ -392,6 +393,7 @@ HEADERS += \
     media/FfmpegLog.h \
     media/FrameGrabThread.h \
     media/ContainerSniffer.h \
+    media/MediaFilter.h \
     media/MediaInfo.h \
     media/PreviewApps.h \
     media/PreviewThread.h \

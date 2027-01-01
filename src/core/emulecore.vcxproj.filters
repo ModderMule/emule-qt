@@ -438,6 +438,9 @@
     <ClCompile Include="crypto\MD5Hash.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="media\MediaFilter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="media\MediaInfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1389,6 +1392,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\MapKey.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="media\MediaFilter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="media\MediaInfo.h">

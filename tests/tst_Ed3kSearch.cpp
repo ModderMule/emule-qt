@@ -80,6 +80,7 @@ void tst_Ed3kSearch::aFoundFileIsAnEd3kRow()
     f.partial = 2;
     f.duration = 200;
     f.audioLangs = "fr,??,eng,fr,pt-BR";
+    f.subLangs = "ger,??,de";
     const auto row = Ed3kSearch::toSearchFile(f);
     QVERIFY(row);
     QVERIFY(row->isEd3kResult());
@@ -95,6 +96,7 @@ void tst_Ed3kSearch::aFoundFileIsAnEd3kRow()
     QCOMPARE(row->getIntTagValue(FT_MEDIA_LENGTH), 200u);
     // the publisher's claim, cleaned: unknown tags dropped, each language once
     QCOMPARE(row->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en"), QStringLiteral("pt-BR")}));
+    QCOMPARE(row->subtitleLanguages(), QStringList{QStringLiteral("de")});
     // the child copy keeps the root
     SearchFile child(row.get());
     QVERIFY(child.isEd3kResult());
@@ -163,8 +165,13 @@ void tst_Ed3kSearch::theFilterTakesSizeExtensionAndSources()
     p.audioLanguages = {QStringLiteral("fr"), QStringLiteral("pt-BR")};
     QCOMPARE(Ed3kSearch::filterOf(p).audioLangs, std::string("fr,pt-BR"));
     // over the query's 128 B: left out, SearchList filters alone
+    QVERIFY(Ed3kSearch::filterOf(p).subLangs.empty());
+    p.subtitleLanguages = {QStringLiteral("de")};
     p.audioLanguages = QStringList(50, QStringLiteral("fr"));
     QVERIFY(Ed3kSearch::filterOf(p).audioLangs.empty());
+    QCOMPARE(Ed3kSearch::filterOf(p).subLangs, std::string("de"));
+    p.subtitleLanguages = p.audioLanguages;
+    QVERIFY(Ed3kSearch::filterOf(p).subLangs.empty());
     p.fileType = QStringLiteral(ED2KFTSTR_PROGRAM);
     QVERIFY(QString::fromStdString(Ed3kSearch::filterOf(p).exts).split(QLatin1Char(' ')).contains(QStringLiteral("iso")));
 }
@@ -316,6 +323,7 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     entry.extra.edit().title = QStringLiteral("Silver Harbour");
     entry.codec = QStringLiteral("mp3");
     entry.audioLangs = QStringLiteral("fr,en");
+    entry.extra.edit().subLangs = QStringLiteral("de,pt-BR");
     src.entries.push_back(entry);
     Ed3kShared shared(a, src, da.path());
     shared.setNoteNick([] { return QStringLiteral("Mule"); });
@@ -347,17 +355,21 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_TITLE), QStringLiteral("Silver Harbour"));
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("mp3"));
     QCOMPARE((*it)->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en")}));
+    QCOMPARE((*it)->subtitleLanguages(), (QStringList{QStringLiteral("de"), QStringLiteral("pt-BR")}));
 
     // by language: the storing node leaves the other record out, no row comes back
-    const auto rowsFor = [&](uint32 id, const QString& lang) {
+    const auto rowsFor = [&](uint32 id, const QString& lang, const QStringList& subtitles = {}) {
         rows.clear();
         ended.reset();
         p.audioLanguages = {lang};
+        p.subtitleLanguages = subtitles;
         search.startMetaSearch(id, SearchType::Ed3k, p, {}, {});
         return QTest::qWaitFor([&] { return ended.has_value(); }, 60000) ? int(rows.size()) : -1;
     };
     QCOMPARE(rowsFor(52, QStringLiteral("de")), 0);
     QCOMPARE(rowsFor(53, QStringLiteral("en")), 1);
+    QCOMPARE(rowsFor(54, QStringLiteral("en"), {QStringLiteral("fr")}), 0);
+    QCOMPARE(rowsFor(55, QStringLiteral("en"), {QStringLiteral("pt")}), 1);
 
     // the NOTE record (§10.7): rating and comment under the root, by A
     struct Found {
@@ -395,6 +407,7 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     QCOMPARE(names.front().artist, QStringLiteral("Harbour Band"));
     QCOMPARE(names.front().duration, 215u);
     QCOMPARE(names.front().audioLangs, QStringLiteral("fr, en"));
+    QCOMPARE(names.front().subLangs, QStringLiteral("de, pt-BR"));
 
     // retry: the download's own name finds no keyword record, only the source's name; its words
     // are asked next and bring the media tags (fresh search: no names kept for the root yet)
@@ -444,6 +457,7 @@ void tst_Ed3kSearch::mediaReadAgainIsPublished()
 
     // no contact yet: the record goes out only after the tags changed
     src.entries.front().audioLangs = QStringLiteral("fr,en");
+    src.entries.front().extra.edit().subLangs = QStringLiteral("de");
     src.entries.front().duration = 90;
     shared.refreshPriorities();
     QVERIFY(shared.aliasPublished(md4));
@@ -470,6 +484,7 @@ void tst_Ed3kSearch::mediaReadAgainIsPublished()
     QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
     QCOMPARE(rows.size(), std::size_t(1));
     QCOMPARE(rows.front()->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en")}));
+    QCOMPARE(rows.front()->subtitleLanguages(), QStringList{QStringLiteral("de")});
     QCOMPARE(rows.front()->getIntTagValue(FT_MEDIA_LENGTH), 90u);
 }
 

@@ -1609,7 +1609,7 @@ std::uint64_t Ed3kHosterUpload::hostLimit(const QString& domain) const
 QString Ed3kHosterUpload::checkFits(const SourceFile& file, int mode, QStringList& hosts) const
 {
     const bool original = mode == kModeOriginal;
-    // a name of no known type (.m2ts) is lockerup's to judge: it refuses before sending
+    // a name of no known type is lockerup's to judge: it refuses before sending
     if (const ED2KFileType type = getED2KFileTypeID(file.name);
         original && type != ED2KFileType::Video && type != ED2KFileType::Any)
         return QStringLiteral("%1: video files only").arg(hosts.join(QStringLiteral(", ")));

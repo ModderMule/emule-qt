@@ -53,6 +53,7 @@
 #include "dialogs/TextFileEditDialog.h"
 #include "utils/Appearance.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileTypeIcons.h"
 #include "utils/DialogSizing.h"
 #include "utils/SpinBoxWidth.h"
 #include "utils/SearchMethods.h"
@@ -330,6 +331,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_useAutoCompletionCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_useOriginalIconsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_showCountryFlagsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_systemFileIconsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_geoIpSourceCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::markDirty);
     connect(m_geoIpAccountEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(m_geoIpLicenseEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
@@ -1560,6 +1562,11 @@ QWidget* OptionsDialog::createDisplayPage()
 
     m_useOriginalIconsCheck = new QCheckBox(tr("Use original eMule icons"), page);
     layout->addWidget(m_useOriginalIconsCheck);
+
+    m_systemFileIconsCheck = new QCheckBox(tr("Show the system's icons for files"), page);
+    m_systemFileIconsCheck->setToolTip(
+        tr("Files in lists get the icon of the program that opens them. A skin's own file icons take priority."));
+    layout->addWidget(m_systemFileIconsCheck);
 
     m_showExtControlsCheck = new QCheckBox(tr("Show more controls (advanced mode controls)"), page);
     m_showExtControlsCheck->setToolTip(
@@ -8147,6 +8154,7 @@ void OptionsDialog::loadSettings()
     m_useOriginalIconsCheck->setChecked(thePrefs.useOriginalIcons());
     m_initialUseOriginalIcons = thePrefs.useOriginalIcons();
     m_showCountryFlagsCheck->setChecked(theUiState.showCountryFlags());
+    m_systemFileIconsCheck->setChecked(theUiState.systemFileIcons());
 
     // Display - appearance
     m_colorSchemeCombo->setCurrentIndex(
@@ -8431,6 +8439,12 @@ void OptionsDialog::saveSettings()
     if (m_showCountryFlagsCheck->isChecked() != theUiState.showCountryFlags()) {
         theUiState.setShowCountryFlags(m_showCountryFlagsCheck->isChecked());
         CountryFlags::setSettings(m_showCountryFlagsCheck->isChecked());
+    }
+    if (m_systemFileIconsCheck->isChecked() != theUiState.systemFileIcons()) {
+        theUiState.setSystemFileIcons(m_systemFileIconsCheck->isChecked());
+        setSystemFileIcons(m_systemFileIconsCheck->isChecked());
+        for (QWidget* widget : QApplication::allWidgets())
+            widget->update();   // the lists ask for their icons when painted
     }
     if (m_useOriginalIconsCheck->isChecked() != m_initialUseOriginalIcons) {
         QMessageBox::information(this, tr("Icons"),

@@ -521,6 +521,24 @@ qint64 monotonicMs()
     return clock.elapsed();
 }
 
+/// StartSearch / StartIndexerSearch: [audioLanguages, allAudioLanguages, subtitleLanguages, videoQuality] from @p first.
+MediaFilter mediaFilterFrom(const IpcMessage& msg, int first)
+{
+    const auto list = [&msg](int field) {
+        QStringList out;
+        for (const auto& value : msg.fieldArray(field))
+            out.append(value.toString());
+        return out;
+    };
+    MediaFilter f;
+    f.audioLanguages = list(first);
+    f.allAudioLanguages = msg.fieldBool(first + 1);
+    f.subtitleLanguages = list(first + 2);
+    f.videoQuality = list(first + 3);
+    f.normalize();
+    return f;
+}
+
 /// The serial of the client's last reply in @p field; 0: none.
 uint64 sinceOf(const IpcMessage& msg, int field)
 {
@@ -1667,9 +1685,7 @@ void IpcClientHandler::handleStartSearch(const IpcMessage& msg)
         params.blendMeta = static_cast<uint8>(msg.fieldInt(14) & (kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb));
     params.targetKeyword = msg.fieldString(15).trimmed();
     params.ed3kIndexOnly = isEd3kSearchType(params.type) && msg.fieldInt(16) != 0;
-    for (const auto& value : msg.fieldArray(17))
-        params.audioLanguages.append(value.toString());
-    params.audioLanguages = normalizedLanguages(params.audioLanguages);
+    static_cast<MediaFilter&>(params) = mediaFilterFrom(msg, 17);
 
     // Shared with REST and the web interface: search/SearchStarter.
     const SearchStartResult outcome = startSearch(*theApp.searchList, params);
@@ -1722,10 +1738,14 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
         QCborMap m = toCbor(*sf);
         // what our own copy says goes before what others state
         const auto addLocalLanguages = [&m](const uint8* md4) {
-            if (const QStringList own = ops::localAudioLanguagesOf(md4); !own.isEmpty()) {
-                m.insert(QStringLiteral("audioLanguages"), QCborArray::fromStringList(own));
-                m.insert(QStringLiteral("audioLanguagesOwn"), true);
-            }
+            const auto add = [&](uint8 tag, const QString& key) {
+                if (const QStringList own = ops::localLanguagesOf(md4, tag); !own.isEmpty()) {
+                    m.insert(key, QCborArray::fromStringList(own));
+                    m.insert(QString(key + QStringLiteral("Own")), true);
+                }
+            };
+            add(FT_AUDIOLANGUAGES, QStringLiteral("audioLanguages"));
+            add(FT_SUBTITLELANGUAGES, QStringLiteral("subtitleLanguages"));
         };
         if (sf->isEd3kResult()) {
             QString folder;
@@ -6960,6 +6980,8 @@ QCborMap indexerResultToCbor(const indexer::IndexerResult& result, const QString
         {QStringLiteral("ageDays"),   result.ageDays()},
         {QStringLiteral("category"),  result.category},
         {QStringLiteral("audioLanguages"), QCborArray::fromStringList(result.audioLanguages)},
+        {QStringLiteral("subtitleLanguages"), QCborArray::fromStringList(result.subtitleLanguages)},
+        {QStringLiteral("videoQuality"), QCborArray::fromStringList(result.videoQuality())},
         {QStringLiteral("grabs"),     result.grabs},
         {QStringLiteral("files"),     result.files},
         {QStringLiteral("password"),  result.passwordProtected},
@@ -7284,10 +7306,8 @@ void IpcClientHandler::handleStartIndexerSearch(const IpcMessage& msg)
     // fields 8-9: size bounds in bytes, filtered here (no newznab parameter)
     query.minSize = msg.fieldInt(8);
     query.maxSize = msg.fieldInt(9);
-    // field 10: audio languages, filtered here too
-    for (const auto& value : msg.fieldArray(10))
-        query.audioLanguages.append(value.toString());
-    query.audioLanguages = normalizedLanguages(query.audioLanguages);
+    // fields 10-13: languages and video quality, filtered here too
+    query.media = mediaFilterFrom(msg, 10);
 
     QStringList only;
     for (const auto& value : msg.fieldArray(3))

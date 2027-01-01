@@ -16,6 +16,7 @@
 
 #include "controls/AbstractListView.h"
 #include "dialogs/SearchDetailDialog.h"
+#include "media/MediaFilter.h"
 #include "utils/ViewSelection.h"
 
 #include <QPointer>
@@ -55,7 +56,7 @@ struct SearchResultRef;
 struct SearchResultRow;
 
 /// One StartSearch request. Mirrors the daemon's SearchParams field order.
-struct SearchRequest {
+struct SearchRequest : MediaFilter {
     QString expression;
     QString fileType;
     int method = 0;          ///< SearchType value, not the combo index
@@ -70,7 +71,6 @@ struct SearchRequest {
     QString title;
     QString album;
     QString artist;
-    QStringList audioLanguages; ///< any of them, short tags; ed3k, indexers and All Networks
     QString tabTitle;        ///< empty → use expression (MFC's strSpecialTitle)
     int blendMeta = 0;       ///< kBlendMeta* bits: Meta API networks asked beside ED2K / Kad
     QString targetKeyword;   ///< Kad / ed3k: the word to look up; empty = the longest
@@ -426,8 +426,8 @@ private:
     void updateIndexOnlyCheck();
     /// Languages with their flags, checks kept.
     void fillLanguageCombo();
-    /// Audio language filter: only where a searched network states languages, i.e. ed3k, an indexer,
-    /// or All Networks when it asks one of them.
+    /// Language filters: only where a searched network states them. Audio: ed3k, an indexer, or
+    /// All Networks when it asks one of them; subtitles: indexers.
     void updateLanguageFilter();
     /// GetIndexers: is one enabled? Updates the language filter.
     void requestIndexerState();
@@ -475,7 +475,7 @@ private:
     QSpinBox* m_availSpin = nullptr;
     QSpinBox* m_completeSpin = nullptr;
     QLineEdit* m_extensionEdit = nullptr;
-    QLineEdit* m_codecEdit = nullptr;
+    QComboBox* m_codecCombo = nullptr;   ///< editable, common ids listed
     QSpinBox* m_minBitrateSpin = nullptr;
     QSpinBox* m_minLengthSpin = nullptr;
     QLineEdit* m_titleEdit = nullptr;
@@ -483,6 +483,10 @@ private:
     QLineEdit* m_artistEdit = nullptr;
     QLabel* m_languageLabel = nullptr;
     CheckComboBox* m_languageCombo = nullptr;   ///< shown where results state languages
+    QCheckBox* m_allLanguagesCheck = nullptr;   ///< shown with two or more languages checked
+    QLabel* m_subtitleLabel = nullptr;
+    CheckComboBox* m_subtitleCombo = nullptr;   ///< shown where an indexer is asked
+    CheckComboBox* m_qualityCombo = nullptr;
     bool m_indexersOn = false;                  ///< an enabled indexer account exists
     // indexer methods: TV/movie fields; the type combo lists newznab categories then
     QSpinBox* m_seasonSpin = nullptr;

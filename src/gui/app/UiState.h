@@ -371,6 +371,14 @@ public:
         scheduleSave();
     }
 
+    /// Files drawn with the desktop's icon for their extension, as MFC. Display-only.
+    [[nodiscard]] bool systemFileIcons() const { return m_systemFileIcons; }
+    void setSystemFileIcons(bool on)
+    {
+        m_systemFileIcons = on;
+        scheduleSave();
+    }
+
     /// Main window pinned above other apps' windows (tray menu, ext controls only). Port extra.
     [[nodiscard]] bool mainAlwaysOnTop() const { return m_mainAlwaysOnTop; }
     void setMainAlwaysOnTop(bool on)
@@ -886,6 +894,7 @@ private:
     /// Set by the writer's thread when it finds the tick of another window in the file
     std::shared_ptr<std::atomic_bool> m_lowIdHintOffOnDisk = std::make_shared<std::atomic_bool>(false);
     bool m_showCountryFlags = true;
+    bool m_systemFileIcons = true;    // as MFC
     bool m_showTaskbarProgress = true;
     bool m_mainAlwaysOnTop = false;
     bool m_showDownloadStatusFilter = false;

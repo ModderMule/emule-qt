@@ -2081,24 +2081,6 @@ QString webResultNetwork(const SearchFile& f)
     return WebServer::tr("Web");
 }
 
-/// The `filetype_*` sprite suffix for a name — MFC _GetWebImageNameForFileType
-/// (srchybrid/WebServer.cpp:4157-4188). Note IMAGE maps to "picture", not
-/// "image": that is what the shipped sprite is called.
-QString webFileTypeToken(const QString& fileName)
-{
-    switch (getED2KFileTypeID(fileName)) {
-    case ED2KFileType::Audio:           return QStringLiteral("audio");
-    case ED2KFileType::Video:           return QStringLiteral("video");
-    case ED2KFileType::Image:           return QStringLiteral("picture");
-    case ED2KFileType::Program:         return QStringLiteral("program");
-    case ED2KFileType::Document:        return QStringLiteral("document");
-    case ED2KFileType::Archive:         return QStringLiteral("archive");
-    case ED2KFileType::CDImage:         return QStringLiteral("cdimage");
-    case ED2KFileType::EmuleCollection: return QStringLiteral("emulecollection");
-    default:                            return QStringLiteral("other");
-    }
-}
-
 /// Video and audio open in the player page (sendPlayerPage), other files as they are.
 QString playerArg(const QString& path)
 {
@@ -6714,8 +6696,7 @@ QString WebServer::torrentFileLines(const QString& id, const QString& streamToke
             ? htmlText(previewBase + QString::number(index) + tokenQuery + playerArg(path)) : QString();
         v[QStringLiteral("TorrentFilePreviewOff")] = v.value(QStringLiteral("TorrentFilePreviewUrl")).isEmpty()
             ? QStringLiteral("hidden") : QString();
-        const bool archive = getED2KFileTypeID(path) == ED2KFileType::Archive
-            || getED2KFileTypeID(path) == ED2KFileType::CDImage;
+        const bool archive = isListableArchive(path);
         v[QStringLiteral("TorrentFileContentsOff")] = archive && index >= 0 && priority > 0 ? QString()
                                                                                            : QStringLiteral("hidden");
         v[QStringLiteral("TorrentFileIndex")] = QString::number(index);

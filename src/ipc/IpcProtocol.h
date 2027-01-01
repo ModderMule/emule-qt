@@ -99,8 +99,8 @@ enum class IpcMsgType : int {
     ConnectToServer      = 141,  ///< [] or [ip: int64, port: int64, addr: string, indexNode?: bool] — indexNode: only its ed3k index node, the eD2K session stays
     DisconnectFromServer = 142,
     ReleaseConnectHold   = 143,  ///< [] — first start wizard closed: do the auto-connect a `--hold-connect` daemon deferred
-    StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta, targetKeyword, ed3kIndexOnly, audioLanguages: [string]] — targetKeyword: Kad / ed3k, the word to look up; empty = the longest. audioLanguages: any of them, results that state none left out; [] = any
-    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp. A row's audioLanguages (["fr", "pt-BR"]; absent: unknown): stated by its source, with audioLanguagesOwn read from our copy
+    StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta, targetKeyword, ed3kIndexOnly, audioLanguages: [string], allAudioLanguages: bool, subtitleLanguages: [string], videoQuality: [string]] — targetKeyword: Kad / ed3k, the word to look up; empty = the longest. audioLanguages: any of them, all of them with allAudioLanguages; results that state none left out; [] = any. subtitleLanguages: the same, any of them. videoQuality: any of the resolutions ("2160p", "1080p", "720p", "SD") and any of "HDR", "DV" (MediaFilter)
+    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp. A row's audioLanguages (["fr", "pt-BR"]; absent: unknown): stated by its source, with audioLanguagesOwn read from our copy; subtitleLanguages and subtitleLanguagesOwn likewise; videoQuality (["2160p", "DV", "HDR"]): from the name or the indexer
     StopSearch           = 152,  ///< [searchID: int]
     RemoveSearch         = 153,  ///< [searchID: int]
     ClearAllSearches     = 154,  ///< []
@@ -503,7 +503,8 @@ enum class IpcMsgType : int {
     /// indexer does not advertise instead of sending a query it will reject.
     GetIndexerCaps          = 703,
     /// [query, cat: [int], mode, indexers: [string], kind: 0 Usenet | 1 torrent, season, episode,
-    ///  imdbId, minSize, maxSize, audioLanguages: [string]]
+    ///  imdbId, minSize, maxSize, audioLanguages: [string], allAudioLanguages: bool,
+    ///  subtitleLanguages: [string], videoQuality: [string]] — the last four as StartSearch
     ///   -> [ok, searchId | error, "noIndexer"?]
     /// searchId is 0 with an error when nothing is configured — which is worth
     /// saying, because an empty result list reads as "nothing matched". Field 2

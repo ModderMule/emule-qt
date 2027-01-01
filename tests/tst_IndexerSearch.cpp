@@ -697,7 +697,7 @@ void tst_IndexerSearch::audioLanguages_dropRowsThatStateNone()
     IndexerClient client;
     IndexerQuery query;
     query.text = QStringLiteral("x");
-    query.audioLanguages = {QStringLiteral("de")};
+    query.media.audioLanguages = {QStringLiteral("de")};
     IndexerSearch search(1, &client, query, {configFor(server, QStringLiteral("One"))}, 3);
     QSignalSpy finished(&search, &IndexerSearch::finished);
     search.start({});

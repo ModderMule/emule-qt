@@ -679,6 +679,9 @@
     <ClCompile Include="utils\FileTypeIcons.cpp">
       <Filter>Generated Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\SystemFileIcon.cpp">
+      <Filter>Generated Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\PriorityText.cpp">
       <Filter>Generated Files</Filter>
     </ClCompile>
@@ -841,6 +844,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FileTypeIcons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\SystemFileIcon.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PriorityText.h">

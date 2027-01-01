@@ -148,8 +148,13 @@ bool isMediaDoubleExtension(const QString& name)
     const Kind outerKind = kindOfName(name);
     if (outerKind != Kind::Image && outerKind != Kind::Document)
         return false;
+    // "Film.avi.nfo", "Film.avi.srt": info and subtitles that come with a release
+    for (const char* sidecar : {".nfo", ".xml", ".diz", ".srt", ".ass", ".ssa", ".vtt", ".idx", ".sup", ".lrc"})
+        if (name.endsWith(QLatin1StringView(sidecar), Qt::CaseInsensitive))
+            return false;
     const QString inner = name.left(outer);
-    return inner.lastIndexOf(QLatin1Char('.')) > 0 && kindOfName(inner) == Kind::Media;
+    return inner.lastIndexOf(QLatin1Char('.')) > 0 && kindOfName(inner) == Kind::Media
+        && !hasWordExtension(inner);   // "Libro.it.pdf"
 }
 
 void add(FakeFileVerdict& verdict, FakeReason reason, int points)

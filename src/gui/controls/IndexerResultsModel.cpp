@@ -5,6 +5,7 @@
 #include "controls/IndexerResultsModel.h"
 #include "controls/ConfidenceStyle.h"
 #include "controls/KnownTypeStyle.h"
+#include "controls/SearchResultsModel.h"
 
 #include "utils/ClientIcons.h"
 #include "utils/CountryFlags.h"
@@ -101,12 +102,18 @@ QVariant IndexerResultsModel::data(const QModelIndex& index, int role) const
         return {};
 
     if (role == FilterRole)
-        return data(index, index.column() == ColNetworks || index.column() == ColAudioLanguages ? Qt::UserRole
-                                                                                                : Qt::DisplayRole);
+        return data(index, index.column() == ColNetworks || index.column() == ColAudioLanguages
+                                   || index.column() == ColSubtitles ? Qt::UserRole : Qt::DisplayRole);
     // without languages the row's own tooltip stays
     if (index.column() == ColAudioLanguages && role != Qt::ForegroundRole
         && !(role == Qt::ToolTipRole && row->audioLanguages.isEmpty()))
         return CountryFlags::languagesCell(row->audioLanguages, /*own*/ false, role);
+    if (index.column() == ColSubtitles && role != Qt::ForegroundRole
+        && !(role == Qt::ToolTipRole && row->subtitleLanguages.isEmpty()))
+        return CountryFlags::languagesCell(row->subtitleLanguages, /*own*/ false, role);
+    if (index.column() == ColVideoQuality && role != Qt::ForegroundRole
+        && !(role == Qt::ToolTipRole && row->videoQuality.isEmpty()))
+        return SearchResultsModel::videoQualityCell(row->videoQuality, role);
     if (index.column() == ColNetworks
         && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole || role == Qt::UserRole))
         return transferNetsCell({row->isUsenet ? TransferNet::Usenet : TransferNet::Torrent}, role,
@@ -214,6 +221,8 @@ QVariant IndexerResultsModel::headerData(int section, Qt::Orientation orientatio
     case ColConfidence: return tr("Confidence");
     case ColNetworks: return tr("Networks");
     case ColAudioLanguages: return tr("Audio Languages");
+    case ColVideoQuality: return tr("Video Quality");
+    case ColSubtitles: return tr("Subtitles");
     default:          return {};
     }
 }

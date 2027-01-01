@@ -7,46 +7,91 @@
 
 #include "app/SkinIcons.h"
 #include "utils/OtherFunctions.h"
+#include "utils/SystemFileIcon.h"
 
 #include <QHash>
 
+#include <algorithm>
+
 namespace eMule {
+
+namespace {
+
+bool s_systemIcons = false;
+
+/// Our icon file for a type string
+QString typeIconPath(const QString& type)
+{
+    if (type == u"Audio")
+        return QStringLiteral(":/icons/FileTypeAudio.ico");
+    if (type == u"Video")
+        return QStringLiteral(":/icons/FileTypeVideo.ico");
+    if (type == u"Image")
+        return QStringLiteral(":/icons/FileTypePicture.ico");
+    if (type == u"Doc")
+        return QStringLiteral(":/icons/FileTypeDocument.ico");
+    if (type == u"Pro")
+        return QStringLiteral(":/icons/FileTypeProgram.ico");
+    if (type == u"Arc")
+        return QStringLiteral(":/icons/FileTypeArchive.ico");
+    if (type == u"Iso")
+        return QStringLiteral(":/icons/FileTypeCDImage.ico");
+    if (type == u"EmuleCollection")
+        return QStringLiteral(":/icons/emuleCollectionFileType.ico");
+    return QStringLiteral(":/icons/FileTypeAny.ico");
+}
+
+/// Extension in lower case, empty if it cannot be one (release names: "x264-GRP", "0 final cut")
+QString plainExtension(const QString& fileName)
+{
+    const qsizetype dot = fileName.lastIndexOf(u'.');
+    const qsizetype len = fileName.size() - dot - 1;
+    if (dot < 0 || len < 1 || len > 15)
+        return {};
+    const QString ext = fileName.mid(dot + 1).toLower();
+    const bool plain = ext == u"dvr-ms" || std::ranges::all_of(ext, [](QChar c) {
+        return (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9');
+    });
+    return plain ? ext : QString();
+}
+
+} // namespace
 
 QIcon fileTypeIcon(const QString& type)
 {
     static QHash<QString, QIcon> cache;
     auto it = cache.find(type);
-    if (it != cache.end())
-        return *it;
+    if (it == cache.end())
+        it = cache.insert(type, skinIcon(typeIconPath(type)));
+    return *it;
+}
 
-    QString path;
-    if (type == u"Audio")
-        path = QStringLiteral(":/icons/FileTypeAudio.ico");
-    else if (type == u"Video")
-        path = QStringLiteral(":/icons/FileTypeVideo.ico");
-    else if (type == u"Image")
-        path = QStringLiteral(":/icons/FileTypePicture.ico");
-    else if (type == u"Doc")
-        path = QStringLiteral(":/icons/FileTypeDocument.ico");
-    else if (type == u"Pro")
-        path = QStringLiteral(":/icons/FileTypeProgram.ico");
-    else if (type == u"Arc")
-        path = QStringLiteral(":/icons/FileTypeArchive.ico");
-    else if (type == u"Iso")
-        path = QStringLiteral(":/icons/FileTypeCDImage.ico");
-    else if (type == u"EmuleCollection")
-        path = QStringLiteral(":/icons/emuleCollectionFileType.ico");
-    else
-        path = QStringLiteral(":/icons/FileTypeAny.ico");
+void setSystemFileIcons(bool on)
+{
+    s_systemIcons = on;
+}
 
-    QIcon icon = skinIcon(path);
-    cache.insert(type, icon);
-    return icon;
+FileIcon fileIcon(const QString& type, const QString& fileName)
+{
+    // our own files keep our icon, and a skin's icons win over the desktop's
+    if (s_systemIcons && type != u"EmuleCollection"
+        && SkinIcons::instance().file(typeIconPath(type)).isEmpty()) {
+        if (const QString ext = plainExtension(fileName); !ext.isEmpty()) {
+            // per extension, as MFC m_aExtToSysImgIdx; null: not registered
+            static QHash<QString, QIcon> cache;
+            auto it = cache.find(ext);
+            if (it == cache.end())
+                it = cache.insert(ext, systemIconForExtension(ext));
+            if (!it->isNull())
+                return {*it, u'.' + ext};
+        }
+    }
+    return {fileTypeIcon(type), type};
 }
 
 QIcon fileTypeIconForName(const QString& fileName)
 {
-    return fileTypeIcon(getFileTypeByName(fileName));
+    return fileIcon(getFileTypeByName(fileName), fileName).icon;
 }
 
 } // namespace eMule
