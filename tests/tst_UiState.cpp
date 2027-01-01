@@ -35,6 +35,7 @@ private slots:
     void language_roundTripAndFallback();
     void dateFormat_roundTripAndModes();
     void mainAlwaysOnTop_roundTrip();
+    void portableMode_roundTrip();
     void remoteCore_roundTripAndClear();
     void legacyStore_importedThenRemoved();
     void legacyStore_yamlValueWins();
@@ -55,6 +56,25 @@ private slots:
 private:
     QTemporaryDir m_legacyDir;   ///< stands in for ~/.config
 };
+
+void tst_UiState::portableMode_roundTrip()
+{
+    const QTemporaryDir dir;
+    const QMap<QString, QString> replaced{
+        {QStringLiteral("magnet/shell/open/command/."), QStringLiteral("\"C:\\Other App\\x.exe\" \"%1\"")},
+        {QStringLiteral("magnet/URL Protocol"), QString()}};
+    UiState saved;
+    QVERIFY(!saved.portableMode());   // off unless chosen
+    saved.setPortableMode(true);
+    saved.setReplacedAssociations(replaced);
+    saved.save(dir.path());
+    BackgroundFileWriter::instance().flush();
+
+    UiState loaded;
+    loaded.load(dir.path());
+    QVERIFY(loaded.portableMode());
+    QCOMPARE(loaded.replacedAssociations(), replaced);
+}
 
 void tst_UiState::initTestCase()
 {

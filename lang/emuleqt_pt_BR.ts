@@ -1665,7 +1665,7 @@ Start it with --new-instance or --config &lt;dir&gt; to open another window.</so
 Inicie-o com --new-instance ou --config &lt;pasta&gt; para abrir outra janela.</translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+268"/>
         <source>Core Certificate Changed</source>
         <translation>Certificado do núcleo alterado</translation>
     </message>
@@ -1977,7 +1977,7 @@ Tem comentários</translation>
         <translation>Testar</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+890"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+916"/>
         <source>Could not write the file association to the registry.</source>
         <translation>Não foi possível gravar a associação de arquivo no registro.</translation>
     </message>
@@ -1986,7 +1986,7 @@ Tem comentários</translation>
         <translation type="vanished">Não foi possível remover a associação de arquivo do registro.</translation>
     </message>
     <message>
-        <location line="-174"/>
+        <location line="-195"/>
         <source>Not started from the app bundle.</source>
         <translation>Não iniciado a partir do pacote do aplicativo.</translation>
     </message>
@@ -1996,7 +1996,7 @@ Tem comentários</translation>
         <translation>O LaunchServices recusou %1.</translation>
     </message>
     <message>
-        <location line="+242"/>
+        <location line="+304"/>
         <source>No writable data directory.</source>
         <translation>Nenhum diretório de dados gravável.</translation>
     </message>
@@ -2249,7 +2249,7 @@ Baixar novamente?</translation>
         <translation type="vanished">Iniciando BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1565"/>
+        <location filename="../src/gui/app/main.cpp" line="-1569"/>
         <source>Connecting to the core...</source>
         <translation>Conectando ao núcleo...</translation>
     </message>
@@ -2330,7 +2330,7 @@ Baixar novamente?</translation>
         <translation>Encerrando...</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+345"/>
         <source>Opening the window...</source>
         <translation>Abrindo a janela...</translation>
     </message>
@@ -17581,7 +17581,17 @@ Seus arquivos vão para a pasta de recebidos, dentro de uma pasta própria do se
         <translation>Downloads de links de serviços de hospedagem de arquivos; funciona sobre o ed3k e baixa um runtime Java quando nenhum é encontrado</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
+        <source>Portable mode</source>
+        <translation>Modo portátil</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Opens the links and files chosen above only while eMule Qt is running. Their registration with the system is removed on exit.</source>
+        <translation>Abre os links e arquivos escolhidos acima somente enquanto o eMule Qt está em execução. O registro deles no sistema é removido ao sair.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>Mostrar mais controles (controles de modo avançado)</translation>
     </message>
@@ -17670,8 +17680,8 @@ Seus arquivos vão para a pasta de recebidos, dentro de uma pasta própria do se
         <translation>O eMule utiliza duas portas para comunicação com servidores e clientes. Essas portas devem estar livres e disponíveis para clientes remotos. A porta TCP deve estar disponível para garantir a funcionalidade principal do eMule. A porta UDP é usada para Kad (rede sem servidor) e para reduzir o uso da rede (overhead).</translation>
     </message>
     <message>
-        <location line="-656"/>
-        <location line="+411"/>
+        <location line="-666"/>
+        <location line="+421"/>
         <source>Unlimited</source>
         <translation>Ilimitado</translation>
     </message>
@@ -17720,18 +17730,18 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 Se o seu provedor tenta limitar ou bloquear o eMule, a ofuscação ajuda a contornar essas restrições.</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-290"/>
         <source>You can change the ports here while no network activities have started.</source>
         <translation>Você pode alterar as portas aqui enquanto nenhuma atividade de rede foi iniciada.</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+507"/>
+        <location line="+517"/>
         <source>TCP:</source>
         <translation>TCP:</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-513"/>
         <source>UDP:</source>
         <translation>UDP:</translation>
     </message>
@@ -17788,7 +17798,7 @@ Se o seu provedor tenta limitar ou bloquear o eMule, a ofuscação ajuda a conto
         <translation type="vanished">Desativar este recurso permite que o eMule se conecte aos servidores um pouco mais rápido, mas pode causar mais conexões com LowID falso.</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+126"/>
         <source>Select your internet connection. eMule derives its download and upload limits from it, leaving room for your other applications. You can change the limits at any time in the Options.</source>
         <translation>Selecione sua conexão com a Internet. O eMule define a partir dela os limites de download e upload, deixando folga para os seus outros aplicativos. Você pode alterar os limites a qualquer momento nas Opções.</translation>
     </message>
@@ -26329,7 +26339,7 @@ Baixar novamente?</translation>
 <context>
     <name>eMule::NetworkInfoDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+101"/>
+        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+108"/>
         <source>Network Information</source>
         <translation>Informações de rede</translation>
     </message>
@@ -26361,53 +26371,53 @@ Baixar novamente?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>Hash:</source>
         <translation>Hash:</translation>
     </message>
     <message>
-        <location line="-271"/>
+        <location line="-270"/>
         <source>TCP Port:</source>
         <translation>Porta TCP:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+359"/>
+        <location line="+358"/>
         <source>UDP Port:</source>
         <translation>Porta UDP:</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-332"/>
         <source>eD2K Network</source>
         <translation>Rede eD2K</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+197"/>
+        <location line="+7"/>
+        <location line="+195"/>
         <location line="+124"/>
         <location line="+232"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+150"/>
-        <location line="+43"/>
+        <location line="-549"/>
+        <location line="+149"/>
+        <location line="+42"/>
         <location line="+126"/>
         <location line="+231"/>
         <source>Connecting</source>
         <translation>Conectando</translation>
     </message>
     <message>
-        <location line="-548"/>
-        <location line="+150"/>
+        <location line="-546"/>
+        <location line="+149"/>
         <source>Disconnected</source>
         <translation>Desconectado</translation>
     </message>
     <message>
-        <location line="-149"/>
-        <location line="+150"/>
-        <location line="+123"/>
+        <location line="-148"/>
+        <location line="+149"/>
+        <location line="+122"/>
         <location line="+36"/>
         <location line="+12"/>
         <location line="+139"/>
@@ -26417,45 +26427,45 @@ Baixar novamente?</translation>
         <translation>Status:</translation>
     </message>
     <message>
-        <location line="-546"/>
-        <location line="+69"/>
-        <location line="+163"/>
+        <location line="-544"/>
+        <location line="+68"/>
+        <location line="+162"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>Usuários:</translation>
     </message>
     <message>
-        <location line="-375"/>
-        <location line="+70"/>
-        <location line="+163"/>
+        <location line="-373"/>
+        <location line="+69"/>
+        <location line="+162"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>Arquivos:</translation>
     </message>
     <message>
-        <location line="-371"/>
-        <location line="+324"/>
+        <location line="-370"/>
+        <location line="+323"/>
         <location line="+133"/>
         <source>Unknown</source>
         <translation>Desconhecido</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-456"/>
         <location line="+2"/>
         <location line="+54"/>
-        <location line="+101"/>
+        <location line="+100"/>
         <location line="+372"/>
         <source>IP:Port:</source>
         <translation>IP:Porta:</translation>
     </message>
     <message>
-        <location line="-520"/>
-        <location line="+153"/>
+        <location line="-519"/>
+        <location line="+152"/>
         <source>ID:</source>
         <translation>ID:</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-150"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
@@ -26491,12 +26501,12 @@ Baixar novamente?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+297"/>
+        <location line="+296"/>
         <source>IPv6:</source>
         <translation>IPv6:</translation>
     </message>
     <message>
-        <location line="-294"/>
+        <location line="-293"/>
         <source>IPv6 Status:</source>
         <translation>Estado do IPv6:</translation>
     </message>
@@ -26507,35 +26517,35 @@ Baixar novamente?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+476"/>
+        <location line="+475"/>
         <source>Name:</source>
         <translation>Nome:</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-473"/>
         <source>Description:</source>
         <translation>Descrição:</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+483"/>
+        <location line="+482"/>
         <source>Version:</source>
         <translation>Versão:</translation>
     </message>
     <message>
-        <location line="-475"/>
-        <location line="+310"/>
+        <location line="-474"/>
+        <location line="+309"/>
         <source>Connections:</source>
         <translation>Conexões:</translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>Obfuscated</source>
         <translation>Ofuscado</translation>
     </message>
     <message>
-        <location line="-310"/>
+        <location line="-309"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
@@ -26546,18 +26556,18 @@ Baixar novamente?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+472"/>
+        <location line="+471"/>
         <source>Ping:</source>
         <translation>Ping:</translation>
     </message>
     <message>
-        <location line="-471"/>
-        <location line="+471"/>
+        <location line="-470"/>
+        <location line="+470"/>
         <source>%1 ms</source>
         <translation>%1 ms</translation>
     </message>
     <message>
-        <location line="-465"/>
+        <location line="-464"/>
         <source>eD2K Server Features</source>
         <translation>Recursos do servidor eD2K</translation>
     </message>
@@ -26635,20 +26645,20 @@ Baixar novamente?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+228"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>Yes</source>
         <translation>Sim</translation>
     </message>
     <message>
-        <location line="-399"/>
-        <location line="+228"/>
+        <location line="-398"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>No</source>
         <translation>Não</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-383"/>
         <source>Kad Network</source>
         <translation>Rede Kad</translation>
     </message>
@@ -26658,7 +26668,7 @@ Baixar novamente?</translation>
         <translation>Modo LAN</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>UDP Status:</source>
         <translation>Status UDP:</translation>
     </message>
@@ -26985,28 +26995,28 @@ Baixar novamente?</translation>
         <translation>Nós de índice:</translation>
     </message>
     <message>
-        <location line="-515"/>
+        <location line="-514"/>
         <location line="+112"/>
-        <location line="+257"/>
+        <location line="+256"/>
         <source>Firewalled</source>
         <translation>Firewall</translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-371"/>
         <location line="+1"/>
         <location line="+116"/>
-        <location line="+175"/>
+        <location line="+174"/>
         <location line="+78"/>
         <source>Open</source>
         <translation>Aberto</translation>
     </message>
     <message>
-        <location line="-251"/>
+        <location line="-250"/>
         <source>unverified</source>
         <translation>não verificado</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+39"/>
         <location line="+156"/>
         <source>None</source>
         <translation>Nenhum</translation>

@@ -1650,7 +1650,7 @@ Start it with --new-instance or --config &lt;dir&gt; to open another window.</so
 Запустите его с --new-instance или --config &lt;dir&gt;, чтобы открыть другое окно.</translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+268"/>
         <source>Core Certificate Changed</source>
         <translation>Сертификат ядра изменился</translation>
     </message>
@@ -1890,7 +1890,7 @@ Trust the new certificate?</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+890"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+916"/>
         <source>Could not write the file association to the registry.</source>
         <translation>Не удалось записать ассоциацию файлов в реестр.</translation>
     </message>
@@ -1899,7 +1899,7 @@ Trust the new certificate?</source>
         <translation type="vanished">Не удалось удалить ассоциацию файлов из реестра.</translation>
     </message>
     <message>
-        <location line="-174"/>
+        <location line="-195"/>
         <source>Not started from the app bundle.</source>
         <translation>Запущено не из пакета приложения.</translation>
     </message>
@@ -1909,7 +1909,7 @@ Trust the new certificate?</source>
         <translation>LaunchServices отклонил %1.</translation>
     </message>
     <message>
-        <location line="+242"/>
+        <location line="+304"/>
         <source>No writable data directory.</source>
         <translation>Нет доступной для записи папки данных.</translation>
     </message>
@@ -2203,7 +2203,7 @@ Has comments</source>
         <translation type="vanished">Запуск BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1565"/>
+        <location filename="../src/gui/app/main.cpp" line="-1569"/>
         <source>Connecting to the core...</source>
         <translation>Подключение к ядру...</translation>
     </message>
@@ -2284,7 +2284,7 @@ Has comments</source>
         <translation>Завершение работы...</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+345"/>
         <source>Opening the window...</source>
         <translation>Открытие окна...</translation>
     </message>
@@ -17344,17 +17344,17 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <name>eMule::FirstStartWizard</name>
     <message>
         <location filename="../src/gui/dialogs/FirstStartWizard.cpp" line="+63"/>
-        <location line="+411"/>
+        <location line="+421"/>
         <source>Unlimited</source>
         <translation>Без ограничений</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-412"/>
         <source>eMule First Runtime Wizard</source>
         <translation>Помощник первого запуска eMule</translation>
     </message>
     <message>
-        <location line="+281"/>
+        <location line="+291"/>
         <source>ed2k:// and ed3k: links in the browser, .emulecollection files</source>
         <translation>Ссылки ed2k:// и ed3k: в браузере, файлы .emulecollection</translation>
     </message>
@@ -17364,18 +17364,18 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>eMule использует два порта для связи с серверами и клиентами. Эти порты должны быть свободны и доступны для удалённых клиентов. TCP порт должен быть доступен для обеспечения основной функциональности eMule. UDP порт используется для Kad (бессерверной сети) и для снижения сетевой нагрузки (служебного трафика).</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-535"/>
         <source>You can change the ports here while no network activities have started.</source>
         <translation>Здесь можно изменить порты, пока сетевая активность не началась.</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+507"/>
+        <location line="+517"/>
         <source>TCP:</source>
         <translation>TCP:</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-513"/>
         <source>UDP:</source>
         <translation>UDP:</translation>
     </message>
@@ -17459,7 +17459,17 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Загрузки по ссылкам файлообменников; работает через ed3k и скачивает среду Java, если она не найдена</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
+        <source>Portable mode</source>
+        <translation>Портативный режим</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Opens the links and files chosen above only while eMule Qt is running. Their registration with the system is removed on exit.</source>
+        <translation>Открывает выбранные выше ссылки и файлы, только пока eMule Qt запущен. Их регистрация в системе удаляется при выходе.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>Показывать больше элементов (расширенный режим)</translation>
     </message>
@@ -26046,7 +26056,7 @@ Download it again?</source>
 <context>
     <name>eMule::NetworkInfoDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+101"/>
+        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+108"/>
         <source>Network Information</source>
         <translation>Сетевая информация</translation>
     </message>
@@ -26073,53 +26083,53 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>Hash:</source>
         <translation>Хеш:</translation>
     </message>
     <message>
-        <location line="-271"/>
+        <location line="-270"/>
         <source>TCP Port:</source>
         <translation>TCP-порт:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+359"/>
+        <location line="+358"/>
         <source>UDP Port:</source>
         <translation>UDP-порт:</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-332"/>
         <source>eD2K Network</source>
         <translation>Сеть eD2K</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+197"/>
+        <location line="+7"/>
+        <location line="+195"/>
         <location line="+124"/>
         <location line="+232"/>
         <source>Connected</source>
         <translation>Соединён</translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+150"/>
-        <location line="+43"/>
+        <location line="-549"/>
+        <location line="+149"/>
+        <location line="+42"/>
         <location line="+126"/>
         <location line="+231"/>
         <source>Connecting</source>
         <translation>Соединение</translation>
     </message>
     <message>
-        <location line="-548"/>
-        <location line="+150"/>
+        <location line="-546"/>
+        <location line="+149"/>
         <source>Disconnected</source>
         <translation>Отсоединён</translation>
     </message>
     <message>
-        <location line="-149"/>
-        <location line="+150"/>
-        <location line="+123"/>
+        <location line="-148"/>
+        <location line="+149"/>
+        <location line="+122"/>
         <location line="+36"/>
         <location line="+12"/>
         <location line="+139"/>
@@ -26129,45 +26139,45 @@ Download it again?</source>
         <translation>Статус:</translation>
     </message>
     <message>
-        <location line="-546"/>
-        <location line="+69"/>
-        <location line="+163"/>
+        <location line="-544"/>
+        <location line="+68"/>
+        <location line="+162"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>Пользователи:</translation>
     </message>
     <message>
-        <location line="-375"/>
-        <location line="+70"/>
-        <location line="+163"/>
+        <location line="-373"/>
+        <location line="+69"/>
+        <location line="+162"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>Файлы:</translation>
     </message>
     <message>
-        <location line="-371"/>
+        <location line="-370"/>
         <location line="+2"/>
         <location line="+54"/>
-        <location line="+101"/>
+        <location line="+100"/>
         <location line="+372"/>
         <source>IP:Port:</source>
         <translation>IP:порт:</translation>
     </message>
     <message>
-        <location line="-529"/>
-        <location line="+324"/>
+        <location line="-528"/>
+        <location line="+323"/>
         <location line="+133"/>
         <source>Unknown</source>
         <translation>Неизвестно</translation>
     </message>
     <message>
-        <location line="-448"/>
-        <location line="+153"/>
+        <location line="-447"/>
+        <location line="+152"/>
         <source>ID:</source>
         <translation>ID:</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-150"/>
         <source>Low ID</source>
         <translation>Низкий ID</translation>
     </message>
@@ -26180,31 +26190,31 @@ Download it again?</source>
         <location line="+18"/>
         <location line="+1"/>
         <location line="+116"/>
-        <location line="+175"/>
+        <location line="+174"/>
         <location line="+78"/>
         <source>Open</source>
         <translation>Открыт</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-366"/>
         <location line="+112"/>
-        <location line="+257"/>
+        <location line="+256"/>
         <source>Firewalled</source>
         <translation>За файрволом</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-252"/>
         <source>unverified</source>
         <translation>не проверен</translation>
     </message>
     <message>
         <location line="-111"/>
-        <location line="+297"/>
+        <location line="+296"/>
         <source>IPv6:</source>
         <translation>IPv6:</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-467"/>
         <source>Copy</source>
         <translation>Копировать</translation>
     </message>
@@ -26245,35 +26255,35 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+476"/>
+        <location line="+475"/>
         <source>Name:</source>
         <translation>Имя:</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-473"/>
         <source>Description:</source>
         <translation>Описание:</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+483"/>
+        <location line="+482"/>
         <source>Version:</source>
         <translation>Версия:</translation>
     </message>
     <message>
-        <location line="-475"/>
-        <location line="+310"/>
+        <location line="-474"/>
+        <location line="+309"/>
         <source>Connections:</source>
         <translation>Соединения:</translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>Obfuscated</source>
         <translation>Завуалирован</translation>
     </message>
     <message>
-        <location line="-310"/>
+        <location line="-309"/>
         <source>Normal</source>
         <translation>Нормальный</translation>
     </message>
@@ -26284,18 +26294,18 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+472"/>
+        <location line="+471"/>
         <source>Ping:</source>
         <translation>Пинг:</translation>
     </message>
     <message>
-        <location line="-471"/>
-        <location line="+471"/>
+        <location line="-470"/>
+        <location line="+470"/>
         <source>%1 ms</source>
         <translation>%1 мс</translation>
     </message>
     <message>
-        <location line="-465"/>
+        <location line="-464"/>
         <source>eD2K Server Features</source>
         <translation>Возможности сервера eD2K</translation>
     </message>
@@ -26373,20 +26383,20 @@ Download it again?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+228"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>Yes</source>
         <translation>Да</translation>
     </message>
     <message>
-        <location line="-399"/>
-        <location line="+228"/>
+        <location line="-398"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>No</source>
         <translation>Нет</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-383"/>
         <source>Kad Network</source>
         <translation>Сеть Kad</translation>
     </message>
@@ -26396,7 +26406,7 @@ Download it again?</source>
         <translation>Режим LAN</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>UDP Status:</source>
         <translation>Статус UDP:</translation>
     </message>

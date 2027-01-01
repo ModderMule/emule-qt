@@ -31,3 +31,33 @@ move `~/eMuleQt` into the app folder. A dir equal to `~/eMuleQt` never counts as
   stay absolute. Setup installs (`multiUserSharing: 0/1`) and `--config` keep absolute paths.
 - Updates overlay program files only; the portable data dir is never touched.
 - File types / ed2k links: the last started copy registers itself.
+
+## File associations (#373)
+
+First start wizard (Tools > eMule First Runtime Wizard): "Open with eMule Qt" boxes pick the types,
+"Portable mode" (default off) picks how long they stay registered. Independent of the
+portable folder layout above. Not on macOS (the system keeps the default app).
+
+| Portable mode | Start | Exit |
+|---|---|---|
+| off | registered once, when the choice changes | stays registered |
+| on | chosen types registered | removed; per-user values of other programs put back (Windows) |
+
+- On: another program's Explorer "default app" pick is not overridden at start.
+- After a crash or power loss the entries stay until the next normal exit.
+- Wizard closed without Finish on a fresh install: every type is claimed, portable mode off.
+- Linux: one shared `emuleqt.desktop`; another copy's entry is replaced, not put back.
+  The "Menu entry" box is separate and stays.
+- Remove by hand: `emuleqt.exe --unregister-file-types`. Do it before deleting a portable
+  folder with portable mode off. The setup's uninstaller runs it itself.
+
+Windows registry, all under `HKEY_CURRENT_USER`, never `HKLM`:
+
+| Key | When |
+|---|---|
+| `Software\Classes\ed2k`, `ed3k`, `.emulecollection`, `.ed3kset`, `eMuleQt.emulecollection`, `eMuleQt.ed3kset` | eD2K/ed3k links |
+| `Software\Classes\magnet`, `.torrent`, `eMuleQt.torrent` | Torrents |
+| `Software\Classes\.nzb`, `eMuleQt.nzb` | NZB files |
+| `Software\Classes\.dlc`, `eMuleQt.dlc` | Options > ed3k > Hoster |
+| `Software\Microsoft\Windows\CurrentVersion\Run`, value `eMuleQt` | Start with Windows (stays in portable mode) |
+| `Software\Microsoft\Windows\...\UserChoice`, `UserChoiceLatest` of a claimed type | another program's pick is deleted when the type is claimed with portable mode off, or ticked again in Options |

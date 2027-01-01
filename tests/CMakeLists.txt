@@ -1887,7 +1887,7 @@ target_include_directories(tst_FileAssociation PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_FileAssociation PRIVATE Qt6::Widgets)
 if(WIN32)
-    target_link_libraries(tst_FileAssociation PRIVATE shell32)  # SHChangeNotify
+    target_link_libraries(tst_FileAssociation PRIVATE shell32 advapi32)  # SHChangeNotify, RegOverridePredefKey
 elseif(APPLE)
     target_link_libraries(tst_FileAssociation PRIVATE "-framework CoreServices")  # LaunchServices
 endif()

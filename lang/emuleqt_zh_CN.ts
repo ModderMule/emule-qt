@@ -1642,7 +1642,7 @@ Start it with --new-instance or --config &lt;dir&gt; to open another window.</so
 使用 --new-instance 或 --config &lt;目录&gt; 启动以打开另一个窗口。</translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+268"/>
         <source>Core Certificate Changed</source>
         <translation>核心证书已更改</translation>
     </message>
@@ -1953,7 +1953,7 @@ Has comments</source>
         <translation>测试</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+890"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+916"/>
         <source>Could not write the file association to the registry.</source>
         <translation>无法将文件关联写入注册表。</translation>
     </message>
@@ -1962,7 +1962,7 @@ Has comments</source>
         <translation type="vanished">无法从注册表中移除文件关联。</translation>
     </message>
     <message>
-        <location line="-174"/>
+        <location line="-195"/>
         <source>Not started from the app bundle.</source>
         <translation>未从应用程序包启动。</translation>
     </message>
@@ -1972,7 +1972,7 @@ Has comments</source>
         <translation>LaunchServices 拒绝了 %1。</translation>
     </message>
     <message>
-        <location line="+242"/>
+        <location line="+304"/>
         <source>No writable data directory.</source>
         <translation>没有可写的数据目录。</translation>
     </message>
@@ -2223,7 +2223,7 @@ Download it again?</source>
         <translation type="vanished">正在启动 BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1565"/>
+        <location filename="../src/gui/app/main.cpp" line="-1569"/>
         <source>Connecting to the core...</source>
         <translation>正在连接核心...</translation>
     </message>
@@ -2304,7 +2304,7 @@ Download it again?</source>
         <translation>正在关闭...</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+345"/>
         <source>Opening the window...</source>
         <translation>正在打开窗口...</translation>
     </message>
@@ -17501,7 +17501,17 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>从文件托管链接下载；基于 ed3k 运行，找不到 Java 运行时会自动获取</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
+        <source>Portable mode</source>
+        <translation>便携模式</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Opens the links and files chosen above only while eMule Qt is running. Their registration with the system is removed on exit.</source>
+        <translation>仅在 eMule Qt 运行时打开上面选择的链接和文件。退出时会移除其在系统中的注册。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>显示更多控件（高级模式控件）</translation>
     </message>
@@ -17590,8 +17600,8 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>eMule 使用两个端口与服务器和客户端通信。这些端口必须空闲并对远程客户端可用。TCP 端口必须可用以确保 eMule 的主要功能。UDP 端口用于 Kad（无服务器网络）和减少网络使用（开销）。</translation>
     </message>
     <message>
-        <location line="-656"/>
-        <location line="+411"/>
+        <location line="-666"/>
+        <location line="+421"/>
         <source>Unlimited</source>
         <translation>无限制</translation>
     </message>
@@ -17640,18 +17650,18 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 如果您的网络服务商试图限速或屏蔽 eMule,启用混淆有助于绕过此类限制。</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-290"/>
         <source>You can change the ports here while no network activities have started.</source>
         <translation>您可以在尚未开始网络活动时在此更改端口。</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+507"/>
+        <location line="+517"/>
         <source>TCP:</source>
         <translation>TCP：</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-513"/>
         <source>UDP:</source>
         <translation>UDP：</translation>
     </message>
@@ -17708,7 +17718,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
         <translation type="vanished">关闭此功能可让 eMule 稍快地连接服务器,但可能导致更多错误的 LowID 连接。</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+126"/>
         <source>Select your internet connection. eMule derives its download and upload limits from it, leaving room for your other applications. You can change the limits at any time in the Options.</source>
         <translation>请选择您的互联网连接。eMule 会据此确定下载和上传限速，并为其他应用程序留出余量。您可以随时在选项中更改限速。</translation>
     </message>
@@ -26206,7 +26216,7 @@ Download it again?</source>
 <context>
     <name>eMule::NetworkInfoDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+101"/>
+        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+108"/>
         <source>Network Information</source>
         <translation>网络信息</translation>
     </message>
@@ -26238,53 +26248,53 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>Hash:</source>
         <translation>哈希：</translation>
     </message>
     <message>
-        <location line="-271"/>
+        <location line="-270"/>
         <source>TCP Port:</source>
         <translation>TCP 端口:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+359"/>
+        <location line="+358"/>
         <source>UDP Port:</source>
         <translation>UDP 端口:</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-332"/>
         <source>eD2K Network</source>
         <translation>eD2K 网络</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+197"/>
+        <location line="+7"/>
+        <location line="+195"/>
         <location line="+124"/>
         <location line="+232"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+150"/>
-        <location line="+43"/>
+        <location line="-549"/>
+        <location line="+149"/>
+        <location line="+42"/>
         <location line="+126"/>
         <location line="+231"/>
         <source>Connecting</source>
         <translation>连接中</translation>
     </message>
     <message>
-        <location line="-548"/>
-        <location line="+150"/>
+        <location line="-546"/>
+        <location line="+149"/>
         <source>Disconnected</source>
         <translation>已断开</translation>
     </message>
     <message>
-        <location line="-149"/>
-        <location line="+150"/>
-        <location line="+123"/>
+        <location line="-148"/>
+        <location line="+149"/>
+        <location line="+122"/>
         <location line="+36"/>
         <location line="+12"/>
         <location line="+139"/>
@@ -26294,45 +26304,45 @@ Download it again?</source>
         <translation>状态：</translation>
     </message>
     <message>
-        <location line="-546"/>
-        <location line="+69"/>
-        <location line="+163"/>
+        <location line="-544"/>
+        <location line="+68"/>
+        <location line="+162"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>用户数：</translation>
     </message>
     <message>
-        <location line="-375"/>
-        <location line="+70"/>
-        <location line="+163"/>
+        <location line="-373"/>
+        <location line="+69"/>
+        <location line="+162"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>文件数：</translation>
     </message>
     <message>
-        <location line="-371"/>
-        <location line="+324"/>
+        <location line="-370"/>
+        <location line="+323"/>
         <location line="+133"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-456"/>
         <location line="+2"/>
         <location line="+54"/>
-        <location line="+101"/>
+        <location line="+100"/>
         <location line="+372"/>
         <source>IP:Port:</source>
         <translation>IP:端口：</translation>
     </message>
     <message>
-        <location line="-520"/>
-        <location line="+153"/>
+        <location line="-519"/>
+        <location line="+152"/>
         <source>ID:</source>
         <translation>ID：</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-150"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
@@ -26368,12 +26378,12 @@ Download it again?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+297"/>
+        <location line="+296"/>
         <source>IPv6:</source>
         <translation>IPv6:</translation>
     </message>
     <message>
-        <location line="-294"/>
+        <location line="-293"/>
         <source>IPv6 Status:</source>
         <translation>IPv6 状态:</translation>
     </message>
@@ -26384,35 +26394,35 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+476"/>
+        <location line="+475"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-473"/>
         <source>Description:</source>
         <translation>描述：</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+483"/>
+        <location line="+482"/>
         <source>Version:</source>
         <translation>版本：</translation>
     </message>
     <message>
-        <location line="-475"/>
-        <location line="+310"/>
+        <location line="-474"/>
+        <location line="+309"/>
         <source>Connections:</source>
         <translation>连接数：</translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>Obfuscated</source>
         <translation>已混淆</translation>
     </message>
     <message>
-        <location line="-310"/>
+        <location line="-309"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
@@ -26423,18 +26433,18 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+472"/>
+        <location line="+471"/>
         <source>Ping:</source>
         <translation>Ping:</translation>
     </message>
     <message>
-        <location line="-471"/>
-        <location line="+471"/>
+        <location line="-470"/>
+        <location line="+470"/>
         <source>%1 ms</source>
         <translation>%1 毫秒</translation>
     </message>
     <message>
-        <location line="-465"/>
+        <location line="-464"/>
         <source>eD2K Server Features</source>
         <translation>eD2K 服务器功能</translation>
     </message>
@@ -26512,20 +26522,20 @@ Download it again?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+228"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location line="-399"/>
-        <location line="+228"/>
+        <location line="-398"/>
+        <location line="+227"/>
         <location line="+171"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-383"/>
         <source>Kad Network</source>
         <translation>Kad 网络</translation>
     </message>
@@ -26535,7 +26545,7 @@ Download it again?</source>
         <translation>局域网模式</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>UDP Status:</source>
         <translation>UDP 状态：</translation>
     </message>
@@ -26861,28 +26871,28 @@ Download it again?</source>
         <translation>索引节点:</translation>
     </message>
     <message>
-        <location line="-515"/>
+        <location line="-514"/>
         <location line="+112"/>
-        <location line="+257"/>
+        <location line="+256"/>
         <source>Firewalled</source>
         <translation>防火墙</translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-371"/>
         <location line="+1"/>
         <location line="+116"/>
-        <location line="+175"/>
+        <location line="+174"/>
         <location line="+78"/>
         <source>Open</source>
         <translation>开放</translation>
     </message>
     <message>
-        <location line="-251"/>
+        <location line="-250"/>
         <source>unverified</source>
         <translation>未验证</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+39"/>
         <location line="+156"/>
         <source>None</source>
         <translation>无</translation>

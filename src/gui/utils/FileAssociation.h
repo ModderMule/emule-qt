@@ -21,6 +21,7 @@
 /// so the app never takes a type from another one by itself.
 
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -155,6 +156,14 @@ void claimFreeCollections();
 /// us the default app again (Linux `xdg-mime default`). On macOS giving up hands the
 /// type to another app that declares it; with none there, it stays ours.
 bool applyFileTypes(FileTypes types, QString& error, bool setDefault = true);
+
+/// The registry values of other programs (or another copy of ours) that claiming @p types
+/// would overwrite, path under Software\\Classes → value. Entries of this executable or of
+/// one that is gone don't count. Windows only, empty elsewhere.
+[[nodiscard]] QMap<QString, QString> replacedValues(FileTypes types);
+
+/// Writes replacedValues() back where nobody claimed the type since. Windows only.
+void restoreValues(const QMap<QString, QString>& values);
 
 /// Gives up every type. Idempotent (uninstall, --unregister-file-types).
 bool unregisterFileTypes(QString& error);

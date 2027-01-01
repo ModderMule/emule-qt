@@ -1136,6 +1136,10 @@ int main(int argc, char* argv[])
         }
     }
 
+    // Portable mode gives the file types up on exit (#373). Saved after exec()
+    if (!cli.screenshotMode())
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] { eMule::releaseFileTypes(); });
+
     // Launcher, icons and file types, only once the first start wizard ran: it asks
     // first (#111). Its close does it the first time. Later starts touch the desktop
     // only when the wanted types changed (#121). An old profile's saved defaults are
@@ -2007,6 +2011,7 @@ int main(int argc, char* argv[])
                     return;
                 }
                 eMule::logWarning(QStringLiteral("GUI did not close for the core update, exiting now"));
+                eMule::releaseFileTypes();   // no aboutToQuit on this way out
                 eMule::theUiState.save();
                 // queued on the writer: _Exit() would lose it. A dead disk does not hold us
                 std::promise<void> written;

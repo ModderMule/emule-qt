@@ -326,6 +326,16 @@ QWidget* FirstStartWizard::setupPortPage()
     wrapperLayout->addWidget(group);
     wrapperLayout->addWidget(setupDesktopRow(wrapper));
 
+#ifndef Q_OS_MACOS
+    // macOS keeps the default app itself, nothing to take back on exit
+    m_portableCheck = new QCheckBox(tr("Portable mode"), wrapper);
+    m_portableCheck->setObjectName(QStringLiteral("wizardPortable"));
+    m_portableCheck->setToolTip(tr("Opens the links and files chosen above only while eMule Qt is running. "
+                                   "Their registration with the system is removed on exit."));
+    m_portableCheck->setChecked(theUiState.portableMode());
+    wrapperLayout->addWidget(m_portableCheck);
+#endif
+
     // Same switch as Options > Display
     m_extControlsCheck = new QCheckBox(tr("Show more controls (advanced mode controls)"), wrapper);
     m_extControlsCheck->setObjectName(QStringLiteral("wizardExtControls"));
@@ -1053,6 +1063,7 @@ void FirstStartWizard::applyFileTypes()
     theUiState.setAssociateNzbFiles(wanted.nzb);
     theUiState.setAssociateTorrentFiles(wanted.torrent);
     theUiState.setAssociateEd2kLinks(wanted.ed2k);
+    theUiState.setPortableMode(m_portableCheck->isChecked());
 #endif
     // stored only when changed: an unchosen one keeps its profile default
     if (m_menuEntryCheck

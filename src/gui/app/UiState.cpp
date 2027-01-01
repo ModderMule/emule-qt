@@ -191,6 +191,12 @@ void UiState::load(const QString& configDir)
             m_associateEd2kLinks = ed2k.as<bool>();
         if (const auto applied = root["appliedFileTypes"]; applied && applied.IsScalar())
             m_appliedFileTypes = applied.as<int>();
+        m_portableMode = root["portableMode"].as<bool>(m_portableMode);
+        m_replacedAssociations.clear();
+        if (const auto replaced = root["replacedAssociations"]; replaced && replaced.IsMap())
+            for (const auto& pair : replaced)
+                m_replacedAssociations[QString::fromStdString(pair.first.as<std::string>())] =
+                    QString::fromStdString(pair.second.as<std::string>(std::string{}));
         if (const auto menu = root["menuEntry"]; menu && menu.IsScalar())
             m_menuEntry = menu.as<bool>();
         m_addLinksWithoutConfirm = root["addLinksWithoutConfirm"].as<bool>(m_addLinksWithoutConfirm);
@@ -385,6 +391,14 @@ void UiState::save(const QString& configDir)
         out << YAML::Key << "associateEd2kLinks" << YAML::Value << *m_associateEd2kLinks;
     if (m_appliedFileTypes)
         out << YAML::Key << "appliedFileTypes" << YAML::Value << *m_appliedFileTypes;
+    out << YAML::Key << "portableMode" << YAML::Value << m_portableMode;
+    if (!m_replacedAssociations.isEmpty()) {
+        out << YAML::Key << "replacedAssociations" << YAML::Value << YAML::BeginMap;
+        for (auto it = m_replacedAssociations.cbegin(); it != m_replacedAssociations.cend(); ++it)
+            out << YAML::Key << YAML::DoubleQuoted << it.key().toStdString()
+                << YAML::Value << YAML::DoubleQuoted << it.value().toStdString();
+        out << YAML::EndMap;
+    }
     if (m_menuEntry)
         out << YAML::Key << "menuEntry" << YAML::Value << *m_menuEntry;
     out << YAML::Key << "addLinksWithoutConfirm" << YAML::Value << m_addLinksWithoutConfirm;

@@ -14,6 +14,12 @@
 
 #include <algorithm>
 
+#ifdef Q_OS_WIN
+#include <QDir>
+#include <QSettings>
+#include <qt_windows.h>
+#endif
+
 using namespace eMule::gui;
 
 class tst_FileAssociation : public QObject {
@@ -43,6 +49,7 @@ private slots:
     void mimeappsTakesBackAnotherDefault();
     void mimeappsGetsADefaultsSectionWhenMissing();
     void mimeappsDefaultReadsTheFirstEntry();
+    void releasingPutsBackWhatTheClaimReplaced();
 };
 
 namespace {
@@ -474,6 +481,63 @@ void tst_FileAssociation::mimeappsDefaultReadsTheFirstEntry()
                                         "x-scheme-handler/magnet= octomx.desktop ;emuleqt.desktop;\n");
     QCOMPARE(FileAssociation::mimeDefault(list, QStringLiteral("x-scheme-handler/magnet")), QStringLiteral("octomx.desktop"));
     QCOMPARE(FileAssociation::mimeDefault(list, QStringLiteral("x-scheme-handler/ed2k")), QString());
+}
+
+/// #373: portable mode claims at start, and leaves the registry as it was on exit.
+void tst_FileAssociation::releasingPutsBackWhatTheClaimReplaced()
+{
+#ifndef Q_OS_WIN
+    QSKIP("registry only");
+#else
+    // a scratch key stands in for HKEY_CURRENT_USER, for this process only
+    const QString scratch = QStringLiteral("Software\\eMuleQtTest-%1").arg(QCoreApplication::applicationPid());
+    HKEY key = nullptr;
+    QCOMPARE(RegCreateKeyExW(HKEY_CURRENT_USER, reinterpret_cast<LPCWSTR>(scratch.utf16()), 0, nullptr, 0,
+                             KEY_ALL_ACCESS, nullptr, &key, nullptr), ERROR_SUCCESS);
+    QCOMPARE(RegOverridePredefKey(HKEY_CURRENT_USER, key), ERROR_SUCCESS);
+    const auto cleanup = qScopeGuard([&] {
+        RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
+        RegCloseKey(key);
+        RegDeleteTreeW(HKEY_CURRENT_USER, reinterpret_cast<LPCWSTR>(scratch.utf16()));
+    });
+    const auto snapshot = [] {
+        QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
+        QMap<QString, QString> out;
+        for (const QString& k : classes.allKeys())
+            out.insert(k, classes.value(k).toString());
+        return out;
+    };
+    const QString other = QLatin1Char('"') + QDir::toNativeSeparators(QDir::tempPath()) + QStringLiteral("\" \"%1\"");
+    {
+        QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
+        // another program's magnet: and .torrent, another copy of ours with .nzb
+        classes.setValue(QStringLiteral("magnet/URL Protocol"), QString());
+        classes.setValue(QStringLiteral("magnet/shell/open/command/."), other);
+        classes.setValue(QStringLiteral(".torrent/."), QStringLiteral("Other.Torrent"));
+        classes.setValue(QStringLiteral(".torrent/OpenWithProgids/Other.Torrent"), QString());
+        classes.setValue(QStringLiteral(".nzb/."), QStringLiteral("eMuleQt.nzb"));
+        classes.setValue(QStringLiteral("eMuleQt.nzb/shell/open/command/."), other);
+        // left by a copy that is gone: not put back
+        classes.setValue(QStringLiteral("ed2k/shell/open/command/."),
+                         QStringLiteral("\"C:\\no-such-folder\\emuleqt.exe\" \"%1\""));
+    }
+    auto before = snapshot();
+    QCOMPARE(before.size(), 7);
+
+    const FileAssociation::FileTypes all = FileAssociation::FileTypes::all();
+    const auto replaced = FileAssociation::replacedValues(all);
+    QString error;
+    QVERIFY2(FileAssociation::applyFileTypes(all, error, false), qPrintable(error));
+    const QString self = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+    for (const char* k : {"magnet", "ed2k", "eMuleQt.nzb", "eMuleQt.torrent"})
+        QVERIFY2(snapshot().value(QLatin1String(k) + QStringLiteral("/shell/open/command/.")).contains(self), k);
+    QVERIFY(FileAssociation::replacedValues(all).isEmpty());   // all ours now
+
+    QVERIFY2(FileAssociation::applyFileTypes({}, error), qPrintable(error));
+    FileAssociation::restoreValues(replaced);
+    before.removeIf([](const auto& it) { return it.key().startsWith(QLatin1String("ed2k/")); });
+    QCOMPARE(snapshot(), before);
+#endif
 }
 
 QTEST_MAIN(tst_FileAssociation)

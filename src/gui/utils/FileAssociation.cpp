@@ -453,6 +453,11 @@ void setMenuEntry(bool on)
     s_menuEntry = on;
 }
 
+#ifndef Q_OS_WIN
+QMap<QString, QString> replacedValues(FileTypes) { return {}; }
+void restoreValues(const QMap<QString, QString>&) {}
+#endif
+
 QString launcherExec()
 {
     return quoteExec(exePath());
@@ -793,6 +798,27 @@ bool isOurs(const QString& command)
     return command.contains(QDir::toNativeSeparators(exePath()), Qt::CaseInsensitive);
 }
 
+/// Removes the default value of @p key, and the key once empty: other programs keep
+/// their OpenWithProgids there (#373).
+void dropDefaultValue(QSettings& classes, const QString& key)
+{
+    classes.remove(key + QStringLiteral("/."));
+    classes.beginGroup(key);
+    const bool empty = classes.childKeys().isEmpty() && classes.childGroups().isEmpty();
+    classes.endGroup();
+    if (empty)
+        classes.remove(key);
+}
+
+/// Whether @p command starts a quoted executable that no longer exists.
+bool startsMissingExe(const QString& command)
+{
+    if (!command.startsWith(QLatin1Char('"')))
+        return false;
+    const QString exe = command.section(QLatin1Char('"'), 1, 1);
+    return QDir::isAbsolutePath(exe) && !QFileInfo::exists(exe);
+}
+
 /// Gives up an extension and its ProgID unless the ProgID starts another install;
 /// the extension only while it still points at the ProgID: another application may have taken it since.
 void dropFileType(QSettings& classes, const QString& ext, const QString& progId)
@@ -800,7 +826,7 @@ void dropFileType(QSettings& classes, const QString& ext, const QString& progId)
     if (const QString command = openCommand(classes, progId); !command.isEmpty() && !isOurs(command))
         return;
     if (classes.value(ext + QStringLiteral("/.")).toString() == progId)
-        classes.remove(ext);
+        dropDefaultValue(classes, ext);
     classes.remove(progId);
 }
 
@@ -984,6 +1010,47 @@ bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
             dropForeignUserChoice(name, progId);
     }
     return finish(classes, error);
+}
+
+QMap<QString, QString> replacedValues(FileTypes types)
+{
+    const QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
+    const QList<RegistryValue> values = registryValues(exePath(), types);
+    QMap<QString, QString> out;
+    for (const auto& [name, progId] : choiceTargets(types)) {
+        // who opens it now: the scheme key itself, or the extension's ProgId
+        const QString holder = progId.isEmpty() ? name : classes.value(name + QStringLiteral("/.")).toString();
+        if (holder.isEmpty())
+            continue;
+        if (const QString command = openCommand(classes, holder); isOurs(command) || startsMissingExe(command))
+            continue;
+        for (const auto& value : values) {
+            const QString root = value.key.section(QLatin1Char('/'), 0, 0);
+            if (root != name && root != holder)
+                continue;
+            const QString path = value.key + QLatin1Char('/')
+                + (value.name.isEmpty() ? QStringLiteral(".") : value.name);
+            if (classes.contains(path))
+                out.insert(path, classes.value(path).toString());
+        }
+    }
+    return out;
+}
+
+void restoreValues(const QMap<QString, QString>& values)
+{
+    if (values.isEmpty())
+        return;
+    QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
+    // claimed by another program since: not ours to overwrite. Judged before the first write
+    QMap<QString, QString> wanted;
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+        if (openCommand(classes, it.key().section(QLatin1Char('/'), 0, 0)).isEmpty() && !classes.contains(it.key()))
+            wanted.insert(it.key(), it.value());
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it)
+        classes.setValue(it.key(), it.value());
+    if (QString error; !finish(classes, error))
+        logWarning(error);
 }
 
 bool unregisterFileTypes(QString& error)

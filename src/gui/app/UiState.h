@@ -277,6 +277,21 @@ public:
         m_appliedFileTypes = bits;
         scheduleSave();
     }
+    /// Wizard "Portable mode": the chosen types are claimed while the GUI runs and given
+    /// up when it exits (#373). Windows, Linux
+    [[nodiscard]] bool portableMode() const { return m_portableMode; }
+    void setPortableMode(bool on)
+    {
+        m_portableMode = on;
+        scheduleSave();
+    }
+    /// Portable mode: registry values of other programs our claim replaced, put back on exit
+    [[nodiscard]] const QMap<QString, QString>& replacedAssociations() const { return m_replacedAssociations; }
+    void setReplacedAssociations(const QMap<QString, QString>& values)
+    {
+        m_replacedAssociations = values;
+        scheduleSave();
+    }
     /// Linux application menu entry (wizard). Unset = never chosen: the default profile
     /// keeps what is there, a --config profile writes none (#153)
     [[nodiscard]] std::optional<bool> menuEntry() const { return m_menuEntry; }
@@ -886,6 +901,8 @@ private:
     QMap<QString, qint64> m_hosterRenewAsked;   ///< hoster → expiry (s)
     std::optional<bool> m_associateEd2kLinks;
     std::optional<int> m_appliedFileTypes;
+    bool m_portableMode = false;
+    QMap<QString, QString> m_replacedAssociations;   ///< path under Software\\Classes → value
     std::optional<bool> m_menuEntry;
     bool m_addLinksWithoutConfirm = false;
     bool m_knownLinkPopup = true;

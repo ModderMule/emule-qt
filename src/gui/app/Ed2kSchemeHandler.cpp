@@ -206,7 +206,8 @@ void applyDesktopIntegration(bool createLauncher)
     const auto wanted = wantedFileTypes();
     const auto applied = theUiState.appliedFileTypes();
     if (!applied || fromBits(*applied) != wanted)
-        applyFileTypesNow(/*setDefault*/ true);
+        // portable claims again at every start: another program's pick stays (#373)
+        applyFileTypesNow(/*setDefault*/ !theUiState.portableMode());
     else if (gui::FileAssociation::isStale(wanted))
         applyFileTypesNow(/*setDefault*/ false);   // moved install: new path, same claim
     else if (wanted.ed2k && !(*applied & kCollectionBit)) {
@@ -276,6 +277,16 @@ gui::FileAssociation::FileTypes fromBits(int bits)
 bool applyFileTypesNow(bool setDefault)
 {
     const auto wanted = wantedFileTypes();
+    if (theUiState.portableMode()) {
+        // remembered on disk before the first write, so a crash loses nothing
+        if (auto replaced = gui::FileAssociation::replacedValues(wanted); !replaced.isEmpty()) {
+            replaced.insert(theUiState.replacedAssociations());   // the first one seen counts
+            theUiState.setReplacedAssociations(replaced);
+            theUiState.save();
+        }
+    } else if (!theUiState.replacedAssociations().isEmpty()) {
+        theUiState.setReplacedAssociations({});   // claimed for good now
+    }
     QString error;
     if (!gui::FileAssociation::applyFileTypes(wanted, error, setDefault)) {
         // never fatal, never a dialog: a desktop that refuses is no reason not to start
@@ -284,6 +295,29 @@ bool applyFileTypesNow(bool setDefault)
     }
     theUiState.setAppliedFileTypes(toBits(wanted));
     return true;
+}
+
+void releaseFileTypes()
+{
+    if (!theUiState.portableMode() || !gui::FileAssociation::isRuntimeRegistration()
+        || theUiState.appliedFileTypes().value_or(0) == 0)
+        return;
+#ifdef Q_OS_LINUX
+    // one shared entry: another copy started since and owns it now
+    if (gui::FileAssociation::isStale(fromBits(*theUiState.appliedFileTypes()))) {
+        theUiState.setAppliedFileTypes(0);
+        return;
+    }
+#endif
+    QString error;
+    if (!gui::FileAssociation::applyFileTypes({}, error)) {
+        logWarning(QStringLiteral("Could not remove the file associations: %1").arg(error));
+        return;
+    }
+    gui::FileAssociation::restoreValues(theUiState.replacedAssociations());
+    theUiState.setReplacedAssociations({});
+    theUiState.setAppliedFileTypes(0);
+    logInfo(QStringLiteral("Portable mode: file and link associations removed"));
 }
 
 // ---------------------------------------------------------------------------

@@ -57,6 +57,10 @@ void claimAllFileTypes();
 /// without becoming the default app again.
 bool applyFileTypesNow(bool setDefault);
 
+/// Portable mode, on exit: gives up what this run claimed and puts back what it replaced.
+/// The next start claims the chosen types again (#373). No-op otherwise.
+void releaseFileTypes();
+
 /// UiState::appliedFileTypes() bits as types.
 [[nodiscard]] gui::FileAssociation::FileTypes fromBits(int bits);
 

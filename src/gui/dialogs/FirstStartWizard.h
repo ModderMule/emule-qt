@@ -137,6 +137,7 @@ private:
     QCheckBox* m_assocTorrentCheck = nullptr;
     QCheckBox* m_assocNzbCheck = nullptr;
     QCheckBox* m_menuEntryCheck = nullptr;            ///< Linux only
+    QCheckBox* m_portableCheck = nullptr;             ///< not on macOS
     bool m_menuEntryTurnedOn = false;
     gui::FileAssociation::FileTypes m_shownTypes;     ///< the file type boxes as first shown
 #ifdef Q_OS_MACOS
