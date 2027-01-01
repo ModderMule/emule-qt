@@ -53,6 +53,13 @@ QString ipFromEd2k(qint64 ip)
     return QHostAddress(swapped).toString();
 }
 
+/// @p text green when @p good, else orange, as My Info colours its states.
+QString stateHtml(bool good, const QString& text)
+{
+    return QStringLiteral("<font color='%1'>%2</font>")
+        .arg(good ? QStringLiteral("green") : QStringLiteral("orange"), text);
+}
+
 /// One label/value row of the info tables.
 QString row(const QString& label, const QString& value)
 {
@@ -232,11 +239,12 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
     html += QStringLiteral("<table cellpadding='1'>");
 
     // Status
+    const bool lowID = ed2k.value(QStringLiteral("lowID")).toBool();
     QString ed2kStatus;
     if (ed2kConnected)
-        ed2kStatus = tr("Connected");
+        ed2kStatus = stateHtml(!lowID, tr("Connected"));
     else if (ed2kConnecting)
-        ed2kStatus = tr("Connecting");
+        ed2kStatus = stateHtml(false, tr("Connecting"));
     else
         ed2kStatus = tr("Disconnected");
     html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Status:")).arg(ed2kStatus);
@@ -251,7 +259,6 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
         // IP:Port
         const auto publicIP = ed2k.value(QStringLiteral("publicIP")).toInteger();
         const auto tcpPort = client.value(QStringLiteral("tcpPort")).toInteger();
-        const bool lowID = ed2k.value(QStringLiteral("lowID")).toBool();
         if (lowID && publicIP == 0)
             html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("IP:Port:")).arg(tr("Unknown"));
         else
@@ -264,7 +271,7 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
         const auto clientID = ed2k.value(QStringLiteral("clientID")).toInteger();
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("ID:"), argStr(clientID));
         html += QStringLiteral("<tr><td></td><td>%1</td></tr>")
-                    .arg(lowID ? tr("Low ID") : tr("High ID"));
+                    .arg(stateHtml(!lowID, lowID ? tr("Low ID") : tr("High ID")));
 
         // IPv6 + the core's reachability verdict. A v6 session is structurally Low ID,
         // so this row is what says whether inbound v6 works — and whether peers get it.
@@ -374,6 +381,7 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
     const bool kadRunning = kad.value(QStringLiteral("running")).toBool();
     const bool kadConnected = kad.value(QStringLiteral("connected")).toBool();
     const bool kadFirewalled = kad.value(QStringLiteral("firewalled")).toBool();
+    const bool buddyMissing = kad.value(QStringLiteral("buddyMissing")).toBool();
 
     html += heading(tr("Kad Network"));
     html += QStringLiteral("<table cellpadding='1'>");
@@ -381,11 +389,11 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
     // Status
     QString kadStatus;
     if (kadConnected) {
-        kadStatus = kadFirewalled ? tr("Firewalled") : tr("Open");
+        kadStatus = kadStateHtml(kadFirewalled, buddyMissing);
         if (kad.value(QStringLiteral("lanMode")).toBool())   // MFC NetworkInfoDlg.cpp:228-229
             kadStatus += QStringLiteral(" (%1)").arg(tr("LAN Mode"));
     } else if (kadRunning)
-        kadStatus = tr("Connecting");
+        kadStatus = stateHtml(false, tr("Connecting"));
     else
         kadStatus = tr("Disconnected");
     html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Status:")).arg(kadStatus);
@@ -402,6 +410,7 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
             if (!udpVerified)
                 udpStatus += QStringLiteral(" (%1)").arg(tr("unverified"));
         }
+        udpStatus = stateHtml(!udpFW, udpStatus);
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("UDP Status:")).arg(udpStatus);
 
         // IP:Port
@@ -421,8 +430,9 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
             html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Extern UDP Port:"))
                         .arg(externPort);
 
-        // Buddy — MFC shows it only while UDP-firewalled (NetworkInfoDlg.cpp:256)
-        if (udpFW) {
+        // Buddy — MFC shows it only while UDP-firewalled (NetworkInfoDlg.cpp:256); we need
+        // one while UDP is unverified too
+        if (udpFW || buddyMissing) {
             QString buddy;
             switch (kad.value(QStringLiteral("buddyStatus")).toInteger()) {
             case 1: buddy = tr("Connecting"); break;
@@ -439,6 +449,8 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
             }
             default: buddy = tr("None"); break;
             }
+            if (buddyMissing)
+                buddy = QStringLiteral("<font color='%1'>%2</font>").arg(roleColorName(TextRole::Info), buddy);
             html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Buddy:")).arg(buddy);
         } else if (kad.contains(QStringLiteral("buddiesServed"))) {
             // Open: the firewalled nodes we relay for (not MFC)
@@ -638,6 +650,17 @@ bool NetworkInfoDialog::ed3kFirewalled(const QCborMap& ed3k)
     const auto num = [&](QLatin1StringView key) { return ed3k.value(key).toInteger(); };
     return ed3kNatFirewalled(ed3k.value(QStringLiteral("router")).toBool(), num(QLatin1StringView("natChecking")),
                              num(QLatin1StringView("class4")), num(QLatin1StringView("class6")));
+}
+
+QString NetworkInfoDialog::kadStateHtml(bool firewalled, bool buddyMissing)
+{
+    const QString color = !firewalled  ? QStringLiteral("green")
+                        : buddyMissing ? roleColorName(TextRole::Info)
+                                       : QStringLiteral("orange");
+    return QStringLiteral("<font color='%1'>%2</font>")
+        .arg(color, !firewalled  ? tr("Open")
+                  : buddyMissing ? tr("Firewalled (no buddy)")
+                                 : tr("Firewalled"));
 }
 
 QString NetworkInfoDialog::sharedHtml(const QCborMap& shared, bool extended, bool compact)

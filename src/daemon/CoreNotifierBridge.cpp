@@ -750,6 +750,7 @@ IpcMessage CoreNotifierBridge::buildKadUpdate()
     info.insert(QStringLiteral("connected"),  kadConnected);
     info.insert(QStringLiteral("firewalled"), kad && kad->isFirewalled());
     info.insert(QStringLiteral("firewalledVerified"), kad && kad->isFirewalledVerified());
+    info.insert(QStringLiteral("buddyMissing"), kad && kad->isBuddyMissing());
     info.insert(QStringLiteral("users"),  static_cast<qint64>(kad ? kad->getKademliaUsers() : 0));
     info.insert(QStringLiteral("files"),  static_cast<qint64>(kad ? kad->getKademliaFiles() : 0));
     // Status bar shows eD2K (Kad) counts from this one push (#167)

@@ -285,6 +285,13 @@ bool Kademlia::isFirewalledVerified() const
     return m_running && m_prefs && isFirewalled() && m_prefs->recheckSettled(kAckGraceSecs);
 }
 
+bool Kademlia::isBuddyMissing() const
+{
+    return isConnected() && m_sessionVerdict == BuddyStore::SessionVerdict::Firewalled
+        && isFirewalled() && !UDPFirewallTester::isOpenAndVerified()
+        && theApp.clientList && theApp.clientList->buddyStatus() != BuddyStatus::Connected;
+}
+
 RecheckFirewallResult Kademlia::recheckFirewalled()
 {
     return runFirewallCheck(false);
@@ -1091,7 +1098,8 @@ void Kademlia::notifyFirewallStateChange()
     const bool udpFW = connected && UDPFirewallTester::isFirewalledUDP(true);
     const bool udpVerified = connected && UDPFirewallTester::isVerified();
     const uint8 state = static_cast<uint8>((tcpFW ? 1 : 0) | (udpFW ? 2 : 0)
-                                           | (udpVerified ? 4 : 0) | (isFirewalledVerified() ? 8 : 0));
+                                           | (udpVerified ? 4 : 0) | (isFirewalledVerified() ? 8 : 0)
+                                           | (isBuddyMissing() ? 16 : 0));
     if (state == m_lastFirewallState)
         return;
     const bool first = m_lastFirewallState == kFirewallStateUnknown;

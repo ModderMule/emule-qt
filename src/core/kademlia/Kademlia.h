@@ -87,6 +87,9 @@ public:
     static constexpr uint64 kBuddyRefreshGapMs = 45'000;
     /// Firewalled and the TCP check finished: not just the default while rechecking.
     [[nodiscard]] bool isFirewalledVerified() const;
+    /// Proven firewalled, no direct UDP callback and no buddy: nobody reaches us through Kad.
+    /// False until the first check ends; a recheck does not reset it.
+    [[nodiscard]] bool isBuddyMissing() const;
     /// Starts a firewall re-check. At most one NodeFwCheckUDP lookup may run at
     /// a time: while one is in flight only the TCP part runs (AlreadyRunning).
     /// A TCP recheck younger than kFwRecheckHold keeps its counts.
@@ -237,7 +240,7 @@ private:
     void askRememberedBuddies(time_t now, bool ignoreReask = false);
     /// Record this session's firewall verdict once a check gave a final answer.
     void updateSessionVerdict();
-    /// Emit firewallStatusChanged when the TCP/UDP firewall state changed.
+    /// Emit firewallStatusChanged when the TCP/UDP firewall or the buddy state changed.
     void notifyFirewallStateChange();
     /// Went offline: undo contact aging since the silence began.
     void enterOffline(time_t now);
@@ -285,7 +288,7 @@ private:
     bool m_bootstrapping = false;
     bool m_wasConnected = false;
     static constexpr uint8 kFirewallStateUnknown = 0xFF;
-    uint8 m_lastFirewallState = kFirewallStateUnknown;   ///< bits: tcpFW, udpFW, udpVerified, tcpVerified
+    uint8 m_lastFirewallState = kFirewallStateUnknown;   ///< bits: tcpFW, udpFW, udpVerified, tcpVerified, buddyMissing
     bool m_ownsPrefs = false;
     std::list<uint32> m_statsEstUsersProbes;
 

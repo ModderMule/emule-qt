@@ -182,6 +182,7 @@ QCborMap networkInfo()
     kadInfo.insert(QStringLiteral("running"), kadRunning);
     kadInfo.insert(QStringLiteral("connected"), kadConnected);
     kadInfo.insert(QStringLiteral("firewalled"), kadFirewalled);
+    kadInfo.insert(QStringLiteral("buddyMissing"), kad && kad->isBuddyMissing());
 
     if (kadConnected && kad) {
         kadInfo.insert(QStringLiteral("udpFirewalled"),
@@ -431,6 +432,7 @@ QCborMap kadStatus()
     status.insert(QStringLiteral("connected"), kad && kad->isConnected());
     status.insert(QStringLiteral("firewalled"), kad && kad->isFirewalled());
     status.insert(QStringLiteral("firewalledVerified"), kad && kad->isFirewalledVerified());
+    status.insert(QStringLiteral("buddyMissing"), kad && kad->isBuddyMissing());
 
     if (kad && kad->isRunning()) {
         auto* zone = kad->getRoutingZone();

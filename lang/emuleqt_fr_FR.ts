@@ -1693,7 +1693,7 @@ Faire confiance au nouveau certificat ?</translation>
         <translation type="vanished">Un nouveau téléchargement a été ajouté.</translation>
     </message>
     <message>
-        <location line="+447"/>
+        <location line="+449"/>
         <source>Message from %1</source>
         <translation>Message de %1</translation>
     </message>
@@ -2249,7 +2249,7 @@ Le télécharger à nouveau ?</translation>
         <translation type="vanished">Démarrage de BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1563"/>
+        <location filename="../src/gui/app/main.cpp" line="-1565"/>
         <source>Connecting to the core...</source>
         <translation>Connexion au noyau...</translation>
     </message>
@@ -23776,12 +23776,12 @@ Le lien désigne votre nœud ed3k : %1 pourra alors vous trouver quand vous ête
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+176"/>
-        <location line="+1017"/>
+        <location line="+1023"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-800"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>Nouvelle version disponible</translation>
@@ -23803,18 +23803,18 @@ Le lien désigne votre nœud ed3k : %1 pourra alors vous trouver quand vous ête
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2274"/>
+        <location line="+2280"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K : Déconnecté</translation>
     </message>
     <message>
-        <location line="-2253"/>
+        <location line="-2258"/>
         <source>Kad: Connected</source>
         <translation>Kad : Connecté</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+9"/>
         <source>Kad: Connected (Firewalled)</source>
         <translation>Kad : Connecté (Pare-feu)</translation>
     </message>
@@ -23831,7 +23831,7 @@ Le lien désigne votre nœud ed3k : %1 pourra alors vous trouver quand vous ête
         <translation>Kad : Déconnecté</translation>
     </message>
     <message>
-        <location line="+851"/>
+        <location line="+854"/>
         <source>Usenet Disabled</source>
         <translation>Usenet désactivé</translation>
     </message>
@@ -23898,7 +23898,7 @@ Activez-les dans Options → ed3k → Hoster, puis réessayez.</translation>
         <translation type="vanished">Ouvrir le dossier d&apos;arrivée...</translation>
     </message>
     <message>
-        <location line="-2448"/>
+        <location line="-2451"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>Importer les téléchargements (eM,eD,ON)...</translation>
     </message>
@@ -23932,14 +23932,14 @@ Activez-les dans Options → ed3k → Hoster, puis réessayez.</translation>
         <translation>Fonctionnalités</translation>
     </message>
     <message>
-        <location line="-1555"/>
+        <location line="-1561"/>
         <location line="+7"/>
-        <location line="+1551"/>
+        <location line="+1557"/>
         <source>Version Check</source>
         <translation>Vérification de version</translation>
     </message>
     <message>
-        <location line="-1681"/>
+        <location line="-1687"/>
         <source>Quit eMule Qt</source>
         <translation>Quitter eMule Qt</translation>
     </message>
@@ -24084,7 +24084,7 @@ Double-clic pour modifier</translation>
         <translation>Interface réseau : %1 — aucune connexion n&apos;est ouverte tant qu&apos;elle n&apos;est pas disponible</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+104"/>
         <source>ed3k: Connected</source>
         <translation>ed3k : Connecté</translation>
     </message>
@@ -24411,12 +24411,12 @@ Activez-la dans Options → Interface web, puis réessayez.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2359"/>
+        <location line="+2362"/>
         <source>Open Options</source>
         <translation>Ouvrir les options</translation>
     </message>
     <message>
-        <location line="-2271"/>
+        <location line="-2274"/>
         <location line="+21"/>
         <location line="+16"/>
         <location line="+13"/>
@@ -24625,7 +24625,7 @@ Sauvegarder quand même vers %1 ?</translation>
         <translation type="vanished">Les téléchargements hébergeurs sont désactivés. Activez-les dans les Options pour ouvrir %1.</translation>
     </message>
     <message>
-        <location line="+706"/>
+        <location line="+709"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent désactivé</translation>
     </message>
@@ -24659,7 +24659,17 @@ Activez-le dans Options → BitTorrent, puis réessayez.</translation>
         <translation>Lien eD2K</translation>
     </message>
     <message>
-        <location line="-2645"/>
+        <location line="-2819"/>
+        <source>Kad: Connected (Firewalled, no buddy)</source>
+        <translation>Kad : Connecté (Pare-feu, sans buddy)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No Kad buddy found yet: other firewalled clients cannot reach you through Kad</source>
+        <translation>Aucun buddy Kad trouvé pour l&apos;instant : les autres clients derrière un pare-feu ne peuvent pas vous joindre par Kad</translation>
+    </message>
+    <message>
+        <location line="+170"/>
         <source>Up: %1 (%2)</source>
         <translation>E : %1 (%2)</translation>
     </message>
@@ -24866,7 +24876,7 @@ Double-cliquez pour vous reconnecter</translation>
         <translation>Compilé sans le résolveur d&apos;hébergeurs, impossible d&apos;ouvrir %1.</translation>
     </message>
     <message>
-        <location line="+425"/>
+        <location line="+428"/>
         <source>Do you want to download and use the Kad nodes file from
 %1 ?</source>
         <translation>Voulez-vous télécharger et utiliser le fichier de nœuds Kad depuis
@@ -26351,101 +26361,101 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+267"/>
+        <location line="+273"/>
         <source>Hash:</source>
         <translation>Hash :</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-271"/>
         <source>TCP Port:</source>
         <translation>Port TCP :</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+353"/>
+        <location line="+359"/>
         <source>UDP Port:</source>
         <translation>Port UDP :</translation>
     </message>
     <message>
-        <location line="-327"/>
+        <location line="-333"/>
         <source>eD2K Network</source>
         <translation>Réseau eD2K</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+193"/>
-        <location line="+122"/>
-        <location line="+221"/>
+        <location line="+197"/>
+        <location line="+124"/>
+        <location line="+232"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
     <message>
-        <location line="-534"/>
-        <location line="+149"/>
-        <location line="+40"/>
-        <location line="+124"/>
-        <location line="+220"/>
+        <location line="-551"/>
+        <location line="+150"/>
+        <location line="+43"/>
+        <location line="+126"/>
+        <location line="+231"/>
         <source>Connecting</source>
         <translation>Connexion</translation>
     </message>
     <message>
-        <location line="-531"/>
-        <location line="+149"/>
+        <location line="-548"/>
+        <location line="+150"/>
         <source>Disconnected</source>
         <translation>Déconnecté</translation>
     </message>
     <message>
-        <location line="-148"/>
-        <location line="+149"/>
-        <location line="+118"/>
+        <location line="-149"/>
+        <location line="+150"/>
+        <location line="+123"/>
         <location line="+36"/>
         <location line="+12"/>
-        <location line="+128"/>
+        <location line="+139"/>
         <location line="+5"/>
         <location line="+87"/>
         <source>Status:</source>
         <translation>Statut :</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-546"/>
         <location line="+69"/>
-        <location line="+157"/>
+        <location line="+163"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>Utilisateurs :</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-375"/>
         <location line="+70"/>
-        <location line="+157"/>
+        <location line="+163"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>Fichiers :</translation>
     </message>
     <message>
-        <location line="-365"/>
-        <location line="+318"/>
-        <location line="+122"/>
+        <location line="-371"/>
+        <location line="+324"/>
+        <location line="+133"/>
         <source>Unknown</source>
         <translation>Inconnu</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-457"/>
         <location line="+2"/>
         <location line="+54"/>
-        <location line="+98"/>
-        <location line="+358"/>
+        <location line="+101"/>
+        <location line="+372"/>
         <source>IP:Port:</source>
         <translation>IP:Port :</translation>
     </message>
     <message>
-        <location line="-503"/>
-        <location line="+150"/>
+        <location line="-520"/>
+        <location line="+153"/>
         <source>ID:</source>
         <translation>ID :</translation>
     </message>
     <message>
-        <location line="-148"/>
+        <location line="-151"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
@@ -26481,12 +26491,12 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+291"/>
+        <location line="+297"/>
         <source>IPv6:</source>
         <translation>IPv6 :</translation>
     </message>
     <message>
-        <location line="-288"/>
+        <location line="-294"/>
         <source>IPv6 Status:</source>
         <translation>État IPv6 :</translation>
     </message>
@@ -26497,35 +26507,35 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+459"/>
+        <location line="+476"/>
         <source>Name:</source>
         <translation>Nom :</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-474"/>
         <source>Description:</source>
         <translation>Description :</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+466"/>
+        <location line="+483"/>
         <source>Version:</source>
         <translation>Version :</translation>
     </message>
     <message>
-        <location line="-458"/>
-        <location line="+304"/>
+        <location line="-475"/>
+        <location line="+310"/>
         <source>Connections:</source>
         <translation>Connexions :</translation>
     </message>
     <message>
-        <location line="-303"/>
-        <location line="+304"/>
+        <location line="-309"/>
+        <location line="+310"/>
         <source>Obfuscated</source>
         <translation>Obscurci</translation>
     </message>
     <message>
-        <location line="-304"/>
+        <location line="-310"/>
         <source>Normal</source>
         <translation>Normale</translation>
     </message>
@@ -26536,18 +26546,18 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+455"/>
+        <location line="+472"/>
         <source>Ping:</source>
         <translation>Ping :</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+454"/>
+        <location line="-471"/>
+        <location line="+471"/>
         <source>%1 ms</source>
         <translation>%1 ms</translation>
     </message>
     <message>
-        <location line="-448"/>
+        <location line="-465"/>
         <source>eD2K Server Features</source>
         <translation>Fonctionnalités du serveur eD2K</translation>
     </message>
@@ -26625,20 +26635,20 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+222"/>
-        <location line="+160"/>
+        <location line="+228"/>
+        <location line="+171"/>
         <source>Yes</source>
         <translation>Oui</translation>
     </message>
     <message>
-        <location line="-382"/>
-        <location line="+222"/>
-        <location line="+160"/>
+        <location line="-399"/>
+        <location line="+228"/>
+        <location line="+171"/>
         <source>No</source>
         <translation>Non</translation>
     </message>
     <message>
-        <location line="-368"/>
+        <location line="-384"/>
         <source>Kad Network</source>
         <translation>Réseau Kad</translation>
     </message>
@@ -26648,7 +26658,7 @@ Le télécharger à nouveau ?</translation>
         <translation>Mode LAN</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>UDP Status:</source>
         <translation>État UDP :</translation>
     </message>
@@ -26658,7 +26668,7 @@ Le télécharger à nouveau ?</translation>
         <translation>Port UDP externe :</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+24"/>
         <source>Buddy:</source>
         <translation>Buddy :</translation>
     </message>
@@ -26735,12 +26745,12 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+140"/>
+        <location line="+151"/>
         <source>Not running</source>
         <translation>Arrêté</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-129"/>
         <source>Offline</source>
         <translation>Hors ligne</translation>
     </message>
@@ -26776,12 +26786,12 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+128"/>
+        <location line="+139"/>
         <source>Router:</source>
         <translation>Routeur :</translation>
     </message>
     <message>
-        <location line="-120"/>
+        <location line="-131"/>
         <source>Relays:</source>
         <translation>Relais :</translation>
     </message>
@@ -26792,12 +26802,17 @@ Le télécharger à nouveau ?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+154"/>
+        <location line="+165"/>
         <source>Node ID:</source>
         <translation>ID du nœud :</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-130"/>
+        <source>Firewalled (no buddy)</source>
+        <translation>Pare-feu (sans buddy)</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Shared Files</source>
         <translation>Fichiers partagés</translation>
     </message>
@@ -26970,36 +26985,36 @@ Le télécharger à nouveau ?</translation>
         <translation>Nœuds d&apos;index :</translation>
     </message>
     <message>
-        <location line="-498"/>
-        <location line="+96"/>
-        <location line="+15"/>
+        <location line="-515"/>
+        <location line="+112"/>
+        <location line="+257"/>
         <source>Firewalled</source>
         <translation>Pare-feu</translation>
     </message>
     <message>
-        <location line="-114"/>
+        <location line="-372"/>
         <location line="+1"/>
-        <location line="+98"/>
-        <location line="+17"/>
-        <location line="+170"/>
+        <location line="+116"/>
+        <location line="+175"/>
+        <location line="+78"/>
         <source>Open</source>
         <translation>Ouvert</translation>
     </message>
     <message>
-        <location line="-168"/>
+        <location line="-251"/>
         <source>unverified</source>
         <translation>non vérifié</translation>
     </message>
     <message>
-        <location line="+37"/>
-        <location line="+154"/>
+        <location line="+40"/>
+        <location line="+156"/>
         <source>None</source>
         <translation>Aucun</translation>
     </message>
     <message>
         <location line="-88"/>
         <location line="+40"/>
-        <location line="+140"/>
+        <location line="+151"/>
         <source>Disabled</source>
         <translation>Désactivé</translation>
     </message>
@@ -35249,7 +35264,7 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
 <context>
     <name>eMule::ServerPanel</name>
     <message>
-        <location filename="../src/gui/panels/ServerPanel.cpp" line="+383"/>
+        <location filename="../src/gui/panels/ServerPanel.cpp" line="+384"/>
         <location line="+95"/>
         <source>Disconnect</source>
         <translation>Déconnecter</translation>
@@ -35304,23 +35319,23 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
         <location line="+370"/>
         <location line="+2"/>
         <location line="+26"/>
-        <location line="+41"/>
+        <location line="+36"/>
         <source>IP:Port:</source>
         <translation>IP:Port :</translation>
     </message>
     <message>
-        <location line="-69"/>
+        <location line="-64"/>
         <source>Unknown</source>
         <translation>Inconnu</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+66"/>
+        <location line="+61"/>
         <source>ID:</source>
         <translation>ID :</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-45"/>
         <source>eD2K Server</source>
         <translation>Serveur eD2K</translation>
     </message>
@@ -35336,18 +35351,18 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
     </message>
     <message>
         <location line="+1"/>
-        <location line="+50"/>
+        <location line="+45"/>
         <source>Users:</source>
         <translation>Utilisateurs :</translation>
     </message>
     <message>
-        <location line="-49"/>
-        <location line="+51"/>
+        <location line="-44"/>
+        <location line="+46"/>
         <source>Files:</source>
         <translation>Fichiers :</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-45"/>
         <source>Connection:</source>
         <translation>Connexion :</translation>
     </message>
@@ -35357,8 +35372,7 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
         <translation>Obscurci</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <location line="+7"/>
+        <location line="+22"/>
         <source>Open</source>
         <translation>Ouvert</translation>
     </message>
@@ -35399,7 +35413,7 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
         <translation>▸ Serveurs (%1)</translation>
     </message>
     <message>
-        <location line="-710"/>
+        <location line="-705"/>
         <source>Connect To</source>
         <translation>Se connecter à</translation>
     </message>
@@ -35548,16 +35562,15 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
         <location line="+6"/>
         <location line="+45"/>
         <location line="+3"/>
-        <location line="+10"/>
-        <location line="+3"/>
-        <location line="+32"/>
+        <location line="+9"/>
+        <location line="+31"/>
         <location line="+4"/>
         <location line="+9"/>
         <source>Status:</source>
         <translation>Statut :</translation>
     </message>
     <message>
-        <location line="-103"/>
+        <location line="-98"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
@@ -35568,29 +35581,28 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+44"/>
         <source>Connecting...</source>
         <translation>Connexion...</translation>
     </message>
     <message>
-        <location line="-46"/>
-        <location line="+49"/>
+        <location line="-41"/>
+        <location line="+44"/>
         <source>Disconnected</source>
         <translation>Déconnecté</translation>
     </message>
     <message>
-        <location line="-44"/>
+        <location line="-39"/>
         <source>Kad Network</source>
         <translation>Réseau Kad</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Firewalled</source>
         <translation>Derrière pare-feu</translation>
     </message>
     <message numerus="yes">
-        <location line="+744"/>
+        <location line="+745"/>
         <source>%n server(s) not added — LAN addresses are filtered</source>
         <translation>
             <numerusform>%n serveur non ajouté — les adresses LAN sont filtrées</numerusform>
@@ -35598,12 +35610,12 @@ téléchargement (fichiers candidats). Les lignes ci-dessous n&apos;en télécha
         </translation>
     </message>
     <message>
-        <location line="-792"/>
+        <location line="-788"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+435"/>
         <source>Invalid server.met header: 0x%1</source>
         <translation>En-tête server.met invalide : 0x%1</translation>
     </message>

@@ -1,12 +1,15 @@
 /// @file tst_Kademlia.cpp
 /// @brief Tests for Kademlia.h — main DHT engine.
 
+#include "TestFixtures.h"
 #include "TestHelpers.h"
 
 #include "app/AppContext.h"
 #include "client/ClientList.h"
+#include "client/UpDownClient.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadDefines.h"
+#include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadBuddyStore.h"
 #include "kademlia/KadIndexed.h"
 #include "kademlia/KadPrefs.h"
@@ -56,6 +59,7 @@ private slots:
     void buddyStore_takeDueLeavesSkippedNodesUnasked();
     void buddyStore_damagedFileLoadsEmpty();
     void buddyStore_sessionVerdictRoundTrip();
+    void isBuddyMissing_onlyWhenProvenFirewalled();
     void buddyStore_v1FileLoadsWithUnknownVerdict();
     void buddyStore_mostRecentBuddyFirstAndIgnoreReask();
 };
@@ -629,6 +633,41 @@ void tst_Kademlia::buddyStore_damagedFileLoadsEmpty()
     BuddyStore store;
     store.load(path, 1'800'000'000);
     QVERIFY(store.entries().empty());
+}
+
+// Blue Kad arrow: not before the firewall check ended, gone with a buddy; each change is signalled
+void tst_Kademlia::isBuddyMissing_onlyWhenProvenFirewalled()
+{
+    eMule::testing::KadFixture fixture;   // firewalled
+    Kademlia& kad = fixture.kad();
+    fixture.kadPrefs().setLastContact();
+    UDPFirewallTester::reset();
+    eMule::ClientList list;
+    eMule::theApp.clientList = &list;
+    auto guard = qScopeGuard([] { eMule::theApp.clientList = nullptr; });
+    QVERIFY(kad.isConnected());
+
+    QVERIFY(!kad.isBuddyMissing());   // still checking
+    kad.notifyFirewallStateChange();
+    QSignalSpy spy(&kad, &Kademlia::firewallStatusChanged);
+    kad.m_sessionVerdict = BuddyStore::SessionVerdict::Firewalled;
+    QVERIFY(kad.isBuddyMissing());
+    kad.notifyFirewallStateChange();
+    QCOMPARE(spy.count(), 1);
+
+    eMule::UpDownClient buddy;
+    list.setBuddy(&buddy, eMule::BuddyStatus::Connecting);
+    QVERIFY(kad.isBuddyMissing());
+    list.setBuddy(&buddy, eMule::BuddyStatus::Connected);
+    QVERIFY(!kad.isBuddyMissing());
+    kad.notifyFirewallStateChange();
+    QCOMPARE(spy.count(), 2);
+
+    list.setBuddy(nullptr, eMule::BuddyStatus::None);
+    QVERIFY(kad.isBuddyMissing());
+    fixture.kadPrefs().incFirewalled();   // two acks: open
+    fixture.kadPrefs().incFirewalled();
+    QVERIFY(!kad.isBuddyMissing());
 }
 
 void tst_Kademlia::buddyStore_sessionVerdictRoundTrip()

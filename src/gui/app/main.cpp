@@ -1506,7 +1506,8 @@ int main(int argc, char* argv[])
                     info.value(QStringLiteral("running")).toBool(),
                     info.value(QStringLiteral("connected")).toBool(),
                     info.value(QStringLiteral("firewalled")).toBool(),
-                    info.value(QStringLiteral("firewalledVerified")).toBool());
+                    info.value(QStringLiteral("firewalledVerified")).toBool(),
+                    info.value(QStringLiteral("buddyMissing")).toBool());
                 mainWindow.setNetworkStats(
                     static_cast<quint32>(info.value(QStringLiteral("ed2kUsers")).toInteger()),
                     static_cast<quint32>(info.value(QStringLiteral("ed2kFiles")).toInteger()),
@@ -1779,7 +1780,8 @@ int main(int argc, char* argv[])
                 info.value(QStringLiteral("running")).toBool(),
                 info.value(QStringLiteral("connected")).toBool(),
                 info.value(QStringLiteral("firewalled")).toBool(),
-                info.value(QStringLiteral("firewalledVerified")).toBool());
+                info.value(QStringLiteral("firewalledVerified")).toBool(),
+                info.value(QStringLiteral("buddyMissing")).toBool());
             mainWindow.setNetworkStats(
                 static_cast<quint32>(info.value(QStringLiteral("ed2kUsers")).toInteger()),
                 static_cast<quint32>(info.value(QStringLiteral("ed2kFiles")).toInteger()),

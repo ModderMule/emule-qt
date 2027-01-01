@@ -1693,7 +1693,7 @@ Dem neuen Zertifikat vertrauen?</translation>
         <translation type="vanished">Ein neuer Download wurde hinzugefügt.</translation>
     </message>
     <message>
-        <location line="+447"/>
+        <location line="+449"/>
         <source>Message from %1</source>
         <translation>Nachricht von %1</translation>
     </message>
@@ -2249,7 +2249,7 @@ Erneut herunterladen?</translation>
         <translation type="vanished">BitTorrent wird gestartet...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1563"/>
+        <location filename="../src/gui/app/main.cpp" line="-1565"/>
         <source>Connecting to the core...</source>
         <translation>Verbinde mit dem Core...</translation>
     </message>
@@ -23776,12 +23776,12 @@ Der Link nennt Ihren ed3k-Knoten: %1 kann Sie dann finden, solange Sie online si
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+176"/>
-        <location line="+1017"/>
+        <location line="+1023"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-800"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>Neue Version verfügbar</translation>
@@ -23803,18 +23803,18 @@ Der Link nennt Ihren ed3k-Knoten: %1 kann Sie dann finden, solange Sie online si
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2274"/>
+        <location line="+2280"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Getrennt</translation>
     </message>
     <message>
-        <location line="-2253"/>
+        <location line="-2258"/>
         <source>Kad: Connected</source>
         <translation>Kad: Verbunden</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+9"/>
         <source>Kad: Connected (Firewalled)</source>
         <translation>Kad: Verbunden (Firewall)</translation>
     </message>
@@ -23831,7 +23831,7 @@ Der Link nennt Ihren ed3k-Knoten: %1 kann Sie dann finden, solange Sie online si
         <translation>Kad: Getrennt</translation>
     </message>
     <message>
-        <location line="+851"/>
+        <location line="+854"/>
         <source>Usenet Disabled</source>
         <translation>Usenet deaktiviert</translation>
     </message>
@@ -23898,7 +23898,7 @@ Schalten Sie sie unter Optionen → ed3k → Hoster ein und versuchen Sie es ern
         <translation type="vanished">Eingangsordner öffnen...</translation>
     </message>
     <message>
-        <location line="-2448"/>
+        <location line="-2451"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>Downloads importieren (eM,eD,ON)...</translation>
     </message>
@@ -23932,14 +23932,14 @@ Schalten Sie sie unter Optionen → ed3k → Hoster ein und versuchen Sie es ern
         <translation>Funktionen</translation>
     </message>
     <message>
-        <location line="-1555"/>
+        <location line="-1561"/>
         <location line="+7"/>
-        <location line="+1551"/>
+        <location line="+1557"/>
         <source>Version Check</source>
         <translation>Versionsprüfung</translation>
     </message>
     <message>
-        <location line="-1681"/>
+        <location line="-1687"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt beenden</translation>
     </message>
@@ -24084,7 +24084,7 @@ Doppelklick zum Ändern</translation>
         <translation>Netzwerkschnittstelle: %1 — bis sie verfügbar ist, wird keine Verbindung aufgebaut</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+104"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: Verbunden</translation>
     </message>
@@ -24411,12 +24411,12 @@ Aktivieren Sie sie unter Optionen → Weboberfläche und versuchen Sie es erneut
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2359"/>
+        <location line="+2362"/>
         <source>Open Options</source>
         <translation>Optionen öffnen</translation>
     </message>
     <message>
-        <location line="-2271"/>
+        <location line="-2274"/>
         <location line="+21"/>
         <location line="+16"/>
         <location line="+13"/>
@@ -24625,7 +24625,7 @@ Trotzdem nach %1 sichern?</translation>
         <translation type="vanished">Hoster-Downloads sind aus. Schalte sie in den Optionen ein, um %1 zu öffnen.</translation>
     </message>
     <message>
-        <location line="+706"/>
+        <location line="+709"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent deaktiviert</translation>
     </message>
@@ -24659,7 +24659,17 @@ Schalte es unter Optionen → BitTorrent ein und versuche es erneut.</translatio
         <translation>eD2K-Link</translation>
     </message>
     <message>
-        <location line="-2645"/>
+        <location line="-2819"/>
+        <source>Kad: Connected (Firewalled, no buddy)</source>
+        <translation>Kad: Verbunden (Firewall, kein Buddy)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No Kad buddy found yet: other firewalled clients cannot reach you through Kad</source>
+        <translation>Noch kein Kad-Buddy gefunden: Andere Clients hinter einer Firewall können dich über Kad nicht erreichen</translation>
+    </message>
+    <message>
+        <location line="+170"/>
         <source>Up: %1 (%2)</source>
         <translation>Up: %1 (%2)</translation>
     </message>
@@ -24866,7 +24876,7 @@ Doppelklick zum erneuten Verbinden</translation>
         <translation>Ohne Hoster-Auflöser gebaut, %1 kann nicht geöffnet werden.</translation>
     </message>
     <message>
-        <location line="+425"/>
+        <location line="+428"/>
         <source>Do you want to download and use the Kad nodes file from
 %1 ?</source>
         <translation>Soll die Kad-Knotendatei von
@@ -26351,101 +26361,101 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+267"/>
+        <location line="+273"/>
         <source>Hash:</source>
         <translation>Hash:</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-271"/>
         <source>TCP Port:</source>
         <translation>TCP-Port:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+353"/>
+        <location line="+359"/>
         <source>UDP Port:</source>
         <translation>UDP-Port:</translation>
     </message>
     <message>
-        <location line="-327"/>
+        <location line="-333"/>
         <source>eD2K Network</source>
         <translation>eD2K-Netzwerk</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+193"/>
-        <location line="+122"/>
-        <location line="+221"/>
+        <location line="+197"/>
+        <location line="+124"/>
+        <location line="+232"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
     <message>
-        <location line="-534"/>
-        <location line="+149"/>
-        <location line="+40"/>
-        <location line="+124"/>
-        <location line="+220"/>
+        <location line="-551"/>
+        <location line="+150"/>
+        <location line="+43"/>
+        <location line="+126"/>
+        <location line="+231"/>
         <source>Connecting</source>
         <translation>Verbinde</translation>
     </message>
     <message>
-        <location line="-531"/>
-        <location line="+149"/>
+        <location line="-548"/>
+        <location line="+150"/>
         <source>Disconnected</source>
         <translation>Getrennt</translation>
     </message>
     <message>
-        <location line="-148"/>
-        <location line="+149"/>
-        <location line="+118"/>
+        <location line="-149"/>
+        <location line="+150"/>
+        <location line="+123"/>
         <location line="+36"/>
         <location line="+12"/>
-        <location line="+128"/>
+        <location line="+139"/>
         <location line="+5"/>
         <location line="+87"/>
         <source>Status:</source>
         <translation>Status:</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-546"/>
         <location line="+69"/>
-        <location line="+157"/>
+        <location line="+163"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>Benutzer:</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-375"/>
         <location line="+70"/>
-        <location line="+157"/>
+        <location line="+163"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>Dateien:</translation>
     </message>
     <message>
-        <location line="-365"/>
-        <location line="+318"/>
-        <location line="+122"/>
+        <location line="-371"/>
+        <location line="+324"/>
+        <location line="+133"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-457"/>
         <location line="+2"/>
         <location line="+54"/>
-        <location line="+98"/>
-        <location line="+358"/>
+        <location line="+101"/>
+        <location line="+372"/>
         <source>IP:Port:</source>
         <translation>IP:Port:</translation>
     </message>
     <message>
-        <location line="-503"/>
-        <location line="+150"/>
+        <location line="-520"/>
+        <location line="+153"/>
         <source>ID:</source>
         <translation>ID:</translation>
     </message>
     <message>
-        <location line="-148"/>
+        <location line="-151"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
@@ -26481,12 +26491,12 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+291"/>
+        <location line="+297"/>
         <source>IPv6:</source>
         <translation>IPv6:</translation>
     </message>
     <message>
-        <location line="-288"/>
+        <location line="-294"/>
         <source>IPv6 Status:</source>
         <translation>IPv6-Status:</translation>
     </message>
@@ -26497,35 +26507,35 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+459"/>
+        <location line="+476"/>
         <source>Name:</source>
         <translation>Name:</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-474"/>
         <source>Description:</source>
         <translation>Beschreibung:</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+466"/>
+        <location line="+483"/>
         <source>Version:</source>
         <translation>Version:</translation>
     </message>
     <message>
-        <location line="-458"/>
-        <location line="+304"/>
+        <location line="-475"/>
+        <location line="+310"/>
         <source>Connections:</source>
         <translation>Verbindungen:</translation>
     </message>
     <message>
-        <location line="-303"/>
-        <location line="+304"/>
+        <location line="-309"/>
+        <location line="+310"/>
         <source>Obfuscated</source>
         <translation>Verschleiert</translation>
     </message>
     <message>
-        <location line="-304"/>
+        <location line="-310"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
@@ -26536,18 +26546,18 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+455"/>
+        <location line="+472"/>
         <source>Ping:</source>
         <translation>Ping:</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+454"/>
+        <location line="-471"/>
+        <location line="+471"/>
         <source>%1 ms</source>
         <translation>%1 ms</translation>
     </message>
     <message>
-        <location line="-448"/>
+        <location line="-465"/>
         <source>eD2K Server Features</source>
         <translation>eD2K-Server-Funktionen</translation>
     </message>
@@ -26625,20 +26635,20 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+222"/>
-        <location line="+160"/>
+        <location line="+228"/>
+        <location line="+171"/>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
     <message>
-        <location line="-382"/>
-        <location line="+222"/>
-        <location line="+160"/>
+        <location line="-399"/>
+        <location line="+228"/>
+        <location line="+171"/>
         <source>No</source>
         <translation>Nein</translation>
     </message>
     <message>
-        <location line="-368"/>
+        <location line="-384"/>
         <source>Kad Network</source>
         <translation>Kad-Netzwerk</translation>
     </message>
@@ -26648,7 +26658,7 @@ Erneut herunterladen?</translation>
         <translation>LAN-Modus</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>UDP Status:</source>
         <translation>UDP-Status:</translation>
     </message>
@@ -26658,7 +26668,7 @@ Erneut herunterladen?</translation>
         <translation>Externer UDP-Port:</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+24"/>
         <source>Buddy:</source>
         <translation>Buddy:</translation>
     </message>
@@ -26735,12 +26745,12 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+140"/>
+        <location line="+151"/>
         <source>Not running</source>
         <translation>Nicht gestartet</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-129"/>
         <source>Offline</source>
         <translation>Offline</translation>
     </message>
@@ -26776,12 +26786,12 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+128"/>
+        <location line="+139"/>
         <source>Router:</source>
         <translation>Router:</translation>
     </message>
     <message>
-        <location line="-120"/>
+        <location line="-131"/>
         <source>Relays:</source>
         <translation>Relays:</translation>
     </message>
@@ -26792,12 +26802,17 @@ Erneut herunterladen?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+154"/>
+        <location line="+165"/>
         <source>Node ID:</source>
         <translation>Knoten-ID:</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-130"/>
+        <source>Firewalled (no buddy)</source>
+        <translation>Firewall (kein Buddy)</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Shared Files</source>
         <translation>Freigegebene Dateien</translation>
     </message>
@@ -26970,36 +26985,36 @@ Erneut herunterladen?</translation>
         <translation>Indexknoten:</translation>
     </message>
     <message>
-        <location line="-498"/>
-        <location line="+96"/>
-        <location line="+15"/>
+        <location line="-515"/>
+        <location line="+112"/>
+        <location line="+257"/>
         <source>Firewalled</source>
         <translation>Firewall</translation>
     </message>
     <message>
-        <location line="-114"/>
+        <location line="-372"/>
         <location line="+1"/>
-        <location line="+98"/>
-        <location line="+17"/>
-        <location line="+170"/>
+        <location line="+116"/>
+        <location line="+175"/>
+        <location line="+78"/>
         <source>Open</source>
         <translation>Offen</translation>
     </message>
     <message>
-        <location line="-168"/>
+        <location line="-251"/>
         <source>unverified</source>
         <translation>unbestätigt</translation>
     </message>
     <message>
-        <location line="+37"/>
-        <location line="+154"/>
+        <location line="+40"/>
+        <location line="+156"/>
         <source>None</source>
         <translation>Keine</translation>
     </message>
     <message>
         <location line="-88"/>
         <location line="+40"/>
-        <location line="+140"/>
+        <location line="+151"/>
         <source>Disabled</source>
         <translation>Deaktiviert</translation>
     </message>
@@ -35249,7 +35264,7 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
 <context>
     <name>eMule::ServerPanel</name>
     <message>
-        <location filename="../src/gui/panels/ServerPanel.cpp" line="+383"/>
+        <location filename="../src/gui/panels/ServerPanel.cpp" line="+384"/>
         <location line="+95"/>
         <source>Disconnect</source>
         <translation>Trennen</translation>
@@ -35304,23 +35319,23 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
         <location line="+370"/>
         <location line="+2"/>
         <location line="+26"/>
-        <location line="+41"/>
+        <location line="+36"/>
         <source>IP:Port:</source>
         <translation>IP:Port:</translation>
     </message>
     <message>
-        <location line="-69"/>
+        <location line="-64"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+66"/>
+        <location line="+61"/>
         <source>ID:</source>
         <translation>ID:</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-45"/>
         <source>eD2K Server</source>
         <translation>eD2K-Server</translation>
     </message>
@@ -35336,18 +35351,18 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
     </message>
     <message>
         <location line="+1"/>
-        <location line="+50"/>
+        <location line="+45"/>
         <source>Users:</source>
         <translation>Benutzer:</translation>
     </message>
     <message>
-        <location line="-49"/>
-        <location line="+51"/>
+        <location line="-44"/>
+        <location line="+46"/>
         <source>Files:</source>
         <translation>Dateien:</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-45"/>
         <source>Connection:</source>
         <translation>Verbindung:</translation>
     </message>
@@ -35357,8 +35372,7 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
         <translation>Verschleiert</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <location line="+7"/>
+        <location line="+22"/>
         <source>Open</source>
         <translation>Offen</translation>
     </message>
@@ -35399,7 +35413,7 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
         <translation>▸ Server (%1)</translation>
     </message>
     <message>
-        <location line="-710"/>
+        <location line="-705"/>
         <source>Connect To</source>
         <translation>Verbinden mit</translation>
     </message>
@@ -35548,16 +35562,15 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
         <location line="+6"/>
         <location line="+45"/>
         <location line="+3"/>
-        <location line="+10"/>
-        <location line="+3"/>
-        <location line="+32"/>
+        <location line="+9"/>
+        <location line="+31"/>
         <location line="+4"/>
         <location line="+9"/>
         <source>Status:</source>
         <translation>Status:</translation>
     </message>
     <message>
-        <location line="-103"/>
+        <location line="-98"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
@@ -35568,29 +35581,28 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+44"/>
         <source>Connecting...</source>
         <translation>Verbinde...</translation>
     </message>
     <message>
-        <location line="-46"/>
-        <location line="+49"/>
+        <location line="-41"/>
+        <location line="+44"/>
         <source>Disconnected</source>
         <translation>Getrennt</translation>
     </message>
     <message>
-        <location line="-44"/>
+        <location line="-39"/>
         <source>Kad Network</source>
         <translation>Kad-Netzwerk</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Firewalled</source>
         <translation>Hinter Firewall</translation>
     </message>
     <message numerus="yes">
-        <location line="+744"/>
+        <location line="+745"/>
         <source>%n server(s) not added — LAN addresses are filtered</source>
         <translation>
             <numerusform>%n Server nicht hinzugefügt — LAN-Adressen werden gefiltert</numerusform>
@@ -35598,12 +35610,12 @@ diesen Download verwendet (Kandidatendateien). Die Zeilen darunter laden nur ein
         </translation>
     </message>
     <message>
-        <location line="-792"/>
+        <location line="-788"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+435"/>
         <source>Invalid server.met header: 0x%1</source>
         <translation>Ungültiger server.met-Header: 0x%1</translation>
     </message>

@@ -205,6 +205,7 @@ private:
     bool m_kadRunning    = false;
     bool m_kadConnected  = false;
     bool m_kadFirewalled = false;
+    bool m_kadBuddyMissing = false;   ///< firewalled and no buddy reaches us
 
     // eD2K status (updated via IPC push events)
     bool m_ed2kConnected  = false;

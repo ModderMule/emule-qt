@@ -974,7 +974,7 @@ void MainWindow::setConnectionOffline(bool offline, const QString& reason)
 }
 
 void MainWindow::setKadStatus(bool running, bool kadConnected, bool firewalled,
-                              bool firewalledVerified)
+                              bool firewalledVerified, bool buddyMissing)
 {
     m_kadRunning = running;
     m_kadConnected = kadConnected;
@@ -985,10 +985,16 @@ void MainWindow::setKadStatus(bool running, bool kadConnected, bool firewalled,
         m_transferPanel->setKadStatus(running, kadConnected);
 
     // Pane shows the full state where it fits, else the network name; colour carries the state
+    QString tip;
     if (kadConnected && !firewalled) {
         m_kadPaneText = tr("Kad: Connected");
         setStatusRole(m_statusKad, static_cast<int>(TextRole::Good));
         m_connStatus->setKadState(ConnectionStatusWidget::Connected);
+    } else if (kadConnected && buddyMissing) {
+        m_kadPaneText = tr("Kad: Connected (Firewalled, no buddy)");
+        tip = tr("No Kad buddy found yet: other firewalled clients cannot reach you through Kad");
+        setStatusRole(m_statusKad, static_cast<int>(TextRole::Info));
+        m_connStatus->setKadState(ConnectionStatusWidget::NoBuddy);
     } else if (kadConnected && firewalled) {
         m_kadPaneText = tr("Kad: Connected (Firewalled)");
         setStatusRole(m_statusKad, static_cast<int>(TextRole::Caution));
@@ -1002,7 +1008,7 @@ void MainWindow::setKadStatus(bool running, bool kadConnected, bool firewalled,
         setStatusRole(m_statusKad, -1);
         m_connStatus->setKadState(ConnectionStatusWidget::Disconnected);
     }
-    m_statusKad->setToolTip(m_kadPaneText);
+    m_statusKad->setToolTip(tip.isEmpty() ? m_kadPaneText : m_kadPaneText + QLatin1Char('\n') + tip);
     updateNetworkPaneTexts();
     updateConnectButton();
     scheduleLowIdHint();
@@ -3500,6 +3506,7 @@ QColor ConnectionStatusWidget::colorForState(State s)
     switch (s) {
     case Connected:    return QColor(0x00, 0xAA, 0x00); // green
     case Firewalled:   return QColor(0xDD, 0xAA, 0x00); // yellow/amber
+    case NoBuddy:      return QColor(0x1E, 0x6F, 0xFF); // blue
     case Disconnected: return QColor(0xCC, 0x22, 0x22); // red
     }
     return QColor(0xCC, 0x22, 0x22);
@@ -3507,12 +3514,14 @@ QColor ConnectionStatusWidget::colorForState(State s)
 
 void ConnectionStatusWidget::paintEvent(QPaintEvent* /*event*/)
 {
-    // When using original icons, draw one of the 9 ConnectedXY.ico icons
+    // When using original icons, draw one of the 9 ConnectedXY.ico icons, or for Kad
+    // without a buddy one of our 3 (scripts/generate_nobuddy_icons.py)
     if (thePrefs.useOriginalIcons()) {
         auto stateTag = [](State s) -> QLatin1String {
             switch (s) {
             case Connected:    return QLatin1String("High");
             case Firewalled:   return QLatin1String("Low");
+            case NoBuddy:      return QLatin1String("NoBuddy");
             case Disconnected: return QLatin1String("Not");
             }
             return QLatin1String("Not");

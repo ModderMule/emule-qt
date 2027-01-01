@@ -17,6 +17,7 @@
 #include "dialogs/CategoryDialog.h"
 #include "dialogs/CollectionCategory.h"
 #include "dialogs/NetworkInfoDialog.h"
+#include "utils/Appearance.h"
 #include "utils/CountryFlags.h"
 
 #include <QCheckBox>
@@ -80,6 +81,8 @@ private slots:
     // --- NetworkInfoDialog ---------------------------------------------------
     void networkInfo_listsServerFeaturesAndLanMode();
     void networkInfo_listsServedBuddies();
+    void networkInfo_coloursTheEd2kStatus();
+    void networkInfo_marksAMissingBuddy();
     void networkInfo_showsEd3kNode();
     void networkInfo_showsTorrentIpsAndI2p();
     void networkInfo_showsSharedCounts();
@@ -483,6 +486,44 @@ void tst_CategoryDialog::networkInfo_listsServedBuddies()
     QVERIFY(firewalled.contains(QStringLiteral("Buddy:")));
     QVERIFY(!firewalled.contains(QStringLiteral("Buddies served")));
     QVERIFY(!firewalled.contains(QStringLiteral("192.0.2.7")));
+}
+
+// Not MFC: eD2K coloured as My Info, green High ID, orange Low ID and connecting
+void tst_CategoryDialog::networkInfo_coloursTheEd2kStatus()
+{
+    const auto htmlOf = [](const char* state, bool lowID) {
+        return NetworkInfoDialog::infoHtml(QCborMap{
+            {QStringLiteral("ed2k"), QCborMap{{QString::fromLatin1(state), true},
+                                              {QStringLiteral("lowID"), lowID}}}}, false);
+    };
+    const QString high = htmlOf("connected", false);
+    QVERIFY(high.contains(QStringLiteral("<font color='green'>Connected</font>")));
+    QVERIFY(high.contains(QStringLiteral("<font color='green'>High ID</font>")));
+    const QString low = htmlOf("connected", true);
+    QVERIFY(low.contains(QStringLiteral("<font color='orange'>Connected</font>")));
+    QVERIFY(low.contains(QStringLiteral("<font color='orange'>Low ID</font>")));
+    QVERIFY(htmlOf("connecting", false).contains(QStringLiteral("<font color='orange'>Connecting</font>")));
+}
+
+// Not MFC: blue for "firewalled, no buddy", as the status bar's Kad arrow
+void tst_CategoryDialog::networkInfo_marksAMissingBuddy()
+{
+    const auto htmlOf = [](bool firewalled, bool missing, int buddyStatus) {
+        return NetworkInfoDialog::infoHtml(QCborMap{
+            {QStringLiteral("kad"),
+             QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("connected"), true},
+                      {QStringLiteral("firewalled"), firewalled}, {QStringLiteral("udpFirewalled"), false},
+                      {QStringLiteral("buddyMissing"), missing}, {QStringLiteral("buddyStatus"), buddyStatus},
+                      {QStringLiteral("buddiesServed"), 0}}}}, false);
+    };
+    const QString blue = roleColorName(TextRole::Info);
+    const QString missing = htmlOf(true, true, 0);
+    QVERIFY(missing.contains(QStringLiteral("<font color='%1'>Firewalled (no buddy)</font>").arg(blue)));
+    QVERIFY(missing.contains(QStringLiteral("<font color='%1'>None</font>").arg(blue)));   // UDP only unverified
+    const QString withBuddy = htmlOf(true, false, 2);
+    QVERIFY(withBuddy.contains(QStringLiteral("<font color='orange'>Firewalled</font>")));
+    QVERIFY(!withBuddy.contains(QStringLiteral("no buddy")));
+    QVERIFY(htmlOf(false, false, 0).contains(QStringLiteral("<font color='green'>Open</font>")));
 }
 
 // Not MFC: the ed3k node, with its public endpoint and NAT class per family (#165)

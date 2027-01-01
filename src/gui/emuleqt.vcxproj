@@ -272,12 +272,15 @@
     <None Include="..\..\resources\icons\ConnectStop.ico" />
     <None Include="..\..\resources\icons\ConnectedHighHigh.ico" />
     <None Include="..\..\resources\icons\ConnectedHighLow.ico" />
+    <None Include="..\..\resources\icons\ConnectedHighNoBuddy.ico" />
     <None Include="..\..\resources\icons\ConnectedHighNot.ico" />
     <None Include="..\..\resources\icons\ConnectedLowHigh.ico" />
     <None Include="..\..\resources\icons\ConnectedLowLow.ico" />
+    <None Include="..\..\resources\icons\ConnectedLowNoBuddy.ico" />
     <None Include="..\..\resources\icons\ConnectedLowNot.ico" />
     <None Include="..\..\resources\icons\ConnectedNotHigh.ico" />
     <None Include="..\..\resources\icons\ConnectedNotLow.ico" />
+    <None Include="..\..\resources\icons\ConnectedNotNoBuddy.ico" />
     <None Include="..\..\resources\icons\ConnectedNotNot.ico" />
     <None Include="..\..\resources\icons\Connection.ico" />
     <None Include="..\..\resources\icons\Contact0.ico" />

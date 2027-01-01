@@ -54,6 +54,8 @@ url + sha256 + size are ignored by the GUI.
   the eMule Qt icon file's base name, each optional, unset = built-in icon:
   `Memory` (statistics Memory branch), `Ed3k`, `Usenet`, `Torrent`, `Hoster`, …
   (`SkinIcons::resourceNames`)
+- `ConnectedHighNoBuddy`, `ConnectedLowNoBuddy`, `ConnectedNotNoBuddy` (not in MFC): status bar globe with a blue
+  Kad arrow, Kad firewalled without a buddy; unset = the skin's `Connected…Low`
 - toolbar strip anywhere in the bundle root or one folder below
 - limits: zip ≤ 64 MiB, unpacked ≤ 256 MiB, ≤ 5000 entries, preview ≤ 8 MiB
 

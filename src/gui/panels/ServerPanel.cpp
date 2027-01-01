@@ -187,6 +187,7 @@ void ServerPanel::setIpcClient(IpcClient* client)
             m_kadRunning    = info.value(QStringLiteral("running")).toBool();
             m_kadConnected  = info.value(QStringLiteral("connected")).toBool();
             m_kadFirewalled = info.value(QStringLiteral("firewalled")).toBool();
+            m_kadBuddyMissing = info.value(QStringLiteral("buddyMissing")).toBool();
             m_kadUdpFirewalled = info.value(QStringLiteral("udpFirewalled")).toBool();
             m_kadUdpVerified   = info.value(QStringLiteral("udpVerified")).toBool();
             m_kadIP         = static_cast<uint32_t>(info.value(QStringLiteral("ip")).toInteger());
@@ -1047,14 +1048,9 @@ void ServerPanel::refreshMyInfo()
     html += QStringLiteral("<br><b>") + tr("Kad Network") + QStringLiteral("</b><br>");
     if (m_kadRunning) {
         if (m_kadConnected) {
-            // Status: Open / Firewalled
-            if (m_kadFirewalled) {
-                html += sp + tr("Status:") + QStringLiteral("\t")
-                    + QStringLiteral("<font color='orange'>") + tr("Firewalled") + QStringLiteral("</font><br>");
-            } else {
-                html += sp + tr("Status:") + QStringLiteral("\t")
-                    + QStringLiteral("<font color='green'>") + tr("Open") + QStringLiteral("</font><br>");
-            }
+            // Status: Open / Firewalled, blue without a buddy
+            html += sp + tr("Status:") + QStringLiteral("\t")
+                + NetworkInfoDialog::kadStateHtml(m_kadFirewalled, m_kadBuddyMissing) + QStringLiteral("<br>");
             // UDP Status
             if (m_kadUdpFirewalled) {
                 html += sp + tr("UDP Status:") + QStringLiteral("\t")
@@ -1311,6 +1307,7 @@ void ServerPanel::requestKadStatus()
         m_kadRunning    = status.value(QStringLiteral("running")).toBool();
         m_kadConnected  = status.value(QStringLiteral("connected")).toBool();
         m_kadFirewalled = status.value(QStringLiteral("firewalled")).toBool();
+        m_kadBuddyMissing = status.value(QStringLiteral("buddyMissing")).toBool();
         m_kadUdpFirewalled = status.value(QStringLiteral("udpFirewalled")).toBool();
         m_kadUdpVerified   = status.value(QStringLiteral("udpVerified")).toBool();
         m_kadIP         = static_cast<uint32_t>(status.value(QStringLiteral("ip")).toInteger());
@@ -1895,7 +1892,7 @@ void ServerPanel::resetConnectionState()
     m_ed2kPublicIP = 0;
     m_ed2kPublicCC.clear();
     m_kadCC.clear();
-    m_kadRunning = m_kadConnected = m_kadFirewalled = false;
+    m_kadRunning = m_kadConnected = m_kadFirewalled = m_kadBuddyMissing = false;
     m_kadUdpFirewalled = m_kadUdpVerified = false;
     m_kadIP = m_kadId = 0;
     m_kadUsers = m_kadUsersExp = m_kadFiles = 0;

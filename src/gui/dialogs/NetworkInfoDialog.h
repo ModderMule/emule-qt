@@ -37,6 +37,9 @@ public:
     /// Behind NAT in every family known, no router duty and no reach test still running.
     /// @p ed3k: the ed3k status map; shared with the status bar
     [[nodiscard]] static bool ed3kFirewalled(const QCborMap& ed3k);
+    /// Connected Kad's state, coloured as the status bar: green open, orange firewalled,
+    /// blue firewalled without a buddy. Shared with My Info
+    [[nodiscard]] static QString kadStateHtml(bool firewalled, bool buddyMissing);
     /// GetNetworkInfo "shared": per network with @p extended, else combined
     [[nodiscard]] static QString sharedHtml(const QCborMap& shared, bool extended, bool compact = false);
 

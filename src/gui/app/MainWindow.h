@@ -74,12 +74,13 @@ class UsenetPanel;
 
 /// Small status bar widget showing a world globe with two arrows:
 /// left arrow = eD2K status, right arrow = Kad status.
-/// Colors: red = disconnected, yellow = firewalled, green = open/connected.
+/// Colors: red = disconnected, yellow = firewalled, green = open/connected,
+/// blue (Kad only, not MFC) = firewalled without a buddy.
 class ConnectionStatusWidget : public QWidget {
     Q_OBJECT
 
 public:
-    enum State { Disconnected, Firewalled, Connected };
+    enum State { Disconnected, Firewalled, Connected, NoBuddy };
 
     explicit ConnectionStatusWidget(QWidget* parent = nullptr);
 
@@ -234,7 +235,7 @@ public:
 
     /// Update the Kad status label in the footer.
     void setKadStatus(bool running, bool kadConnected, bool firewalled,
-                      bool firewalledVerified = false);
+                      bool firewalledVerified = false, bool buddyMissing = false);
 
     /// The ed3k label next to Kad's (GetEd3kStatus / PushEd3kStatus map). Hidden while
     /// the node does not run: ed3k is opt-in and has no MFC original.

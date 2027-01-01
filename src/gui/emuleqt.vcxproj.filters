@@ -184,6 +184,9 @@
     <None Include="..\..\resources\icons\ConnectedHighLow.ico">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\..\resources\icons\ConnectedHighNoBuddy.ico">
+      <Filter>Resource Files</Filter>
+    </None>
     <None Include="..\..\resources\icons\ConnectedHighNot.ico">
       <Filter>Resource Files</Filter>
     </None>
@@ -193,6 +196,9 @@
     <None Include="..\..\resources\icons\ConnectedLowLow.ico">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\..\resources\icons\ConnectedLowNoBuddy.ico">
+      <Filter>Resource Files</Filter>
+    </None>
     <None Include="..\..\resources\icons\ConnectedLowNot.ico">
       <Filter>Resource Files</Filter>
     </None>
@@ -200,6 +206,9 @@
       <Filter>Resource Files</Filter>
     </None>
     <None Include="..\..\resources\icons\ConnectedNotLow.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\..\resources\icons\ConnectedNotNoBuddy.ico">
       <Filter>Resource Files</Filter>
     </None>
     <None Include="..\..\resources\icons\ConnectedNotNot.ico">

@@ -141,12 +141,15 @@
         <!-- Connection status 3×3 grid -->
         <file alias="ConnectedHighHigh.ico">icons/ConnectedHighHigh.ico</file>
         <file alias="ConnectedHighLow.ico">icons/ConnectedHighLow.ico</file>
+        <file alias="ConnectedHighNoBuddy.ico">icons/ConnectedHighNoBuddy.ico</file>
         <file alias="ConnectedHighNot.ico">icons/ConnectedHighNot.ico</file>
         <file alias="ConnectedLowHigh.ico">icons/ConnectedLowHigh.ico</file>
         <file alias="ConnectedLowLow.ico">icons/ConnectedLowLow.ico</file>
+        <file alias="ConnectedLowNoBuddy.ico">icons/ConnectedLowNoBuddy.ico</file>
         <file alias="ConnectedLowNot.ico">icons/ConnectedLowNot.ico</file>
         <file alias="ConnectedNotHigh.ico">icons/ConnectedNotHigh.ico</file>
         <file alias="ConnectedNotLow.ico">icons/ConnectedNotLow.ico</file>
+        <file alias="ConnectedNotNoBuddy.ico">icons/ConnectedNotNoBuddy.ico</file>
         <file alias="ConnectedNotNot.ico">icons/ConnectedNotNot.ico</file>
         <file alias="ConnectStop.ico">icons/ConnectStop.ico</file>
         <!-- App icon -->
