@@ -29,7 +29,7 @@ BASE="https://github.com/${SLUG}/releases/download/${TAG}"
 PRODUCT_CODE="{CB5B0652-B8AA-5EA7-952F-DDB1DFF59929}_is1"
 APP_NAME="eMule Qt"
 PUBLISHER="eMuleQt team"
-MANIFEST_VERSION="1.9.0"
+MANIFEST_VERSION="1.28.0"
 
 sha="$(curl -fsSL --retry 3 --ssl-revoke-best-effort "${BASE}/SHA256SUMS.txt" | awk -v f="$SETUP" '$2 == f {print toupper($1)}')"
 [ -n "$sha" ] || { echo "${SETUP} not in ${BASE}/SHA256SUMS.txt" >&2; exit 1; }

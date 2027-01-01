@@ -178,6 +178,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\tst_TextLinks.cpp" />
+    <ClCompile Include="..\..\src\core\utils\SmileyCodes.cpp" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\tst_TextLinks.cpp.moc.cbt">
