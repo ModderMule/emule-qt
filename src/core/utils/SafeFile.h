@@ -23,7 +23,7 @@ namespace eMule {
 
 /// UTF-8 encoding mode for string read/write.
 enum class UTF8Mode : uint8 {
-    None,       ///< Write as local codepage (Latin-1 fallback)
+    None,       ///< Write as Windows-1252, what readString() falls back to
     OptBOM,     ///< Write BOM+UTF-8 if non-ASCII, else Latin-1
     Raw         ///< Write raw UTF-8 (no BOM)
 };
@@ -56,6 +56,8 @@ public:
     void   readHash16(uint8* hash);
     QString readString(bool optUTF8);
     QString readString(bool optUTF8, uint32 rawSize);
+    /// For a peer without announced UTF-8: readString(false) still takes what clearly is UTF-8.
+    void setGuessUtf8(bool guess) { m_guessUtf8 = guess; }
 
     // Typed writers
     void writeUInt8(uint8 val);
@@ -65,6 +67,9 @@ public:
     void writeHash16(const uint8* hash);
     void writeString(const QString& str, UTF8Mode encode);
     void writeLongString(const QString& str, UTF8Mode encode);
+
+private:
+    bool m_guessUtf8 = false;
 };
 
 // ---------------------------------------------------------------------------

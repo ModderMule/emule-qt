@@ -3,6 +3,7 @@
 /// @brief Portable file I/O class implementations.
 
 #include "SafeFile.h"
+#include "StringUtils.h"
 
 #include <QIODevice>
 #include <QStringDecoder>
@@ -84,7 +85,7 @@ QString FileDataIO::readString(bool optUTF8, uint32 rawSize)
         return QString::fromUtf8(raw.constData() + 3, static_cast<qsizetype>(rawSize) - 3);
     }
 
-    if (optUTF8) {
+    if (optUTF8 || (m_guessUtf8 && looksLikeUtf8(raw))) {
         // Try UTF-8 decoding
         auto codec = QStringDecoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
         QString result = codec(raw);
@@ -92,8 +93,8 @@ QString FileDataIO::readString(bool optUTF8, uint32 rawSize)
             return result;
     }
 
-    // Fallback to Latin-1
-    return QString::fromLatin1(raw.constData(), static_cast<qsizetype>(rawSize));
+    // MFC takes the local codepage; Windows-1252 is the one most names come in
+    return decodeCp1252(raw);
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +156,7 @@ void FileDataIO::writeString(const QString& str, UTF8Mode encode)
     }
     case UTF8Mode::None:
     default:
-        raw = str.toLatin1();
+        raw = encodeCp1252(str);
         break;
     }
 
@@ -196,7 +197,7 @@ void FileDataIO::writeLongString(const QString& str, UTF8Mode encode)
     }
     case UTF8Mode::None:
     default:
-        raw = str.toLatin1();
+        raw = encodeCp1252(str);
         break;
     }
 

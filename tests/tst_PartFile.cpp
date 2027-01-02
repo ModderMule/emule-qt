@@ -28,6 +28,7 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <QThreadPool>
+#include <QtEndian>
 
 #include <sys/stat.h>
 #ifdef Q_OS_WIN
@@ -90,6 +91,8 @@ private slots:
     void fetchFirst_leavesAPlayersFocusAlone();
     void missingOnDisk_countsWhatIsOnlyBuffered();
     void chunkSelection_streamFocusBeatsPreview();
+    void chunkSelection_previewFollowsTheMp4Index();
+    void chunkSelection_previewMp4IndexOverSeveralParts();
     void emptyBlock_alignsToEmBlockSize();
     void endPhase_followsWhatIsLeft();
     void lateDownload_healthyHolderKeepsItsBlock();
@@ -1101,6 +1104,139 @@ void tst_PartFile::chunkSelection_previewBeatsCurrentChunk()
     };
     QCOMPARE(pick(true), uint64{19});
     QCOMPARE(pick(false), uint64{7});   // without preview the chunk is finished first
+}
+
+namespace {
+
+/// An mp4 download on disk with the first and last part held; only box headers are written.
+class Mp4Download {
+public:
+    Mp4Download(const QString& dir, uint64 size, uint64 mdatEnd)
+    {
+        QDir().mkpath(dir);
+        pf.setFileName(QStringLiteral("movie.mp4"));
+        pf.setFileSize(size);
+        uint8 hash[16] = {3, 8, 5};
+        pf.setFileHash(hash);
+        pf.setTmpPath(dir);
+        ok = pf.createPartFile(dir);
+        // as in the issue: ftyp 32 bytes, free 8, mdat
+        ok = ok && write(0, box(32, "ftyp") + QByteArray("isom\0\0\2\0isomiso2avc1mp41", 24) + box(8, "free")
+                                + box(static_cast<quint32>(mdatEnd - 40), "mdat"));
+        pf.addGap(0, size - 1);
+        hold(0);
+        hold(pf.partCount() - 1u);
+    }
+
+    static QByteArray box(quint32 size, const char* type)
+    {
+        QByteArray h(4, '\0');
+        qToBigEndian(size, h.data());
+        return h + type;
+    }
+    bool write(uint64 at, const QByteArray& bytes)
+    {
+        QFile f(pf.fullName().chopped(4));   // without .met
+        return f.open(QIODevice::ReadWrite) && f.seek(static_cast<qint64>(at)) && f.write(bytes) == bytes.size();
+    }
+    void hold(uint32 part) { pf.fillGap(uint64{part} * PARTSIZE, uint64{part} * PARTSIZE + PARTSIZE - 1); }
+
+    /// The part a fresh complete source is given (eD2K peer).
+    uint32 pick()
+    {
+        UpDownClient client;
+        client.setCompleteSource(true);
+        Requested_Block_Struct* blocks[1] = {};
+        int count = 1;
+        if (!pf.getNextRequestedBlock(&client, blocks, count))
+            return UINT32_MAX;
+        const auto part = static_cast<uint32>(blocks[0]->startOffset / PARTSIZE);
+        std::vector<Requested_Block_Struct*> taken{blocks[0]};
+        pf.releaseReservedBlocks(taken);
+        return part;
+    }
+    /// The same for a web seed.
+    uint32 pickHttp()
+    {
+        UpDownClient client;
+        client.setCompleteSource(true);
+        std::vector<Requested_Block_Struct*> blocks;
+        if (pf.getNextHttpRange(&client, PARTSIZE, blocks) == 0)
+            return UINT32_MAX;
+        const auto part = static_cast<uint32>(blocks.front()->startOffset / PARTSIZE);
+        pf.releaseReservedBlocks(blocks);
+        return part;
+    }
+    /// Lets a header read started by a pick land.
+    void settle()
+    {
+        (void)pick();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+    }
+
+    PartFile pf;
+    bool ok = false;
+};
+
+} // namespace
+
+void tst_PartFile::chunkSelection_previewFollowsTheMp4Index()
+{
+    // Issue #385, its numbers: the index is 7 MB, the last part only 4.8 MB of it
+    const bool oldPrio = thePrefs.previewPrio();
+    const auto restore = qScopeGuard([oldPrio] { thePrefs.setPreviewPrio(oldPrio); });
+    thePrefs.setPreviewPrio(true);
+
+    constexpr uint64 kSize = 335'546'571;
+    constexpr uint64 kMoovAt = 328'495'194;
+    Mp4Download d(m_tempDir.path() + QStringLiteral("/moov"), kSize, kMoovAt);
+    QVERIFY(d.ok);
+    QCOMPARE(d.pf.partCount(), uint16{35});
+    d.settle();
+    for (int i = 0; i < 20; ++i)
+        QCOMPARE(d.pick(), 33u);
+    QCOMPARE(d.pickHttp(), 33u);
+
+    // both parts of the index here: back to the usual order
+    QVERIFY(d.write(kMoovAt, Mp4Download::box(static_cast<quint32>(kSize - kMoovAt), "moov")));
+    d.hold(33);
+    d.settle();
+    std::set<uint32> picked;
+    for (int i = 0; i < 60; ++i)
+        picked.insert(d.pick());
+    QVERIFY(picked.size() > 5);
+}
+
+void tst_PartFile::chunkSelection_previewMp4IndexOverSeveralParts()
+{
+    // the header in part 12 says the index goes on to part 14; other boxes follow it
+    const bool oldPrio = thePrefs.previewPrio();
+    const auto restore = qScopeGuard([oldPrio] { thePrefs.setPreviewPrio(oldPrio); });
+    thePrefs.setPreviewPrio(true);
+
+    constexpr uint64 kMoovAt = PARTSIZE * 12 + 5000;
+    Mp4Download d(m_tempDir.path() + QStringLiteral("/moovlong"), PARTSIZE * 20, kMoovAt);
+    QVERIFY(d.ok);
+    d.settle();
+    QCOMPARE(d.pick(), 12u);
+
+    QVERIFY(d.write(kMoovAt, Mp4Download::box(static_cast<quint32>(PARTSIZE * 2), "moov")));
+    d.hold(12);
+    d.settle();
+    std::set<uint32> picked;
+    for (int i = 0; i < 60; ++i)
+        picked.insert(d.pick());
+    QCOMPARE(picked, (std::set<uint32>{13, 14}));
+    QCOMPARE(d.pickHttp(), 13u);
+
+    // the first part turned out corrupt: what its header said is forgotten
+    d.pf.addGap(0, PARTSIZE - 1);
+    QCOMPARE(d.pick(), 0u);
+    QCOMPARE(d.pickHttp(), 0u);
+    d.hold(0);
+    d.settle();
+    QVERIFY(d.pick() == 13 || d.pick() == 14);
 }
 
 void tst_PartFile::chunkSelection_previewTailFormats()

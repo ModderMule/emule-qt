@@ -275,6 +275,8 @@ private:
     [[nodiscard]] QStringList unshareableDirs() const;
     void showSharedDirsMenu(const QModelIndex& index, const QPoint& globalPos);
     void fillDaemonSettings(const QCborMap& prefs);
+    /// Display and Files page options the core keeps for its GUIs
+    void fillDisplaySettings(const QCborMap& prefs);
     void fillDaemonSettingsFromPrefs();
     /// Value text for the slot-rate slider and the slot count it yields.
     void updateSlotRateLabel();

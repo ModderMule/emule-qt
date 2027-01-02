@@ -1,6 +1,7 @@
 /// @file tst_KadIO.cpp
 /// @brief Tests for KadIO.h — Kad-specific I/O serialization.
 
+#include "FileNameSamples.h"
 #include "TestHelpers.h"
 
 #include "kademlia/KadIO.h"
@@ -8,6 +9,7 @@
 #include "protocol/Tag.h"
 #include "utils/SafeFile.h"
 #include "utils/Opcodes.h"
+#include "utils/StringUtils.h"
 
 #include <QTest>
 #include <QtEndian>
@@ -30,6 +32,9 @@ private slots:
     void readWriteKadTag_bsobRoundTrip();
     void readWriteKadTagList_roundTrip();
     void readWriteBsob_roundTrip();
+    void readStringUTF8_fileNamesSurvive();
+    void readStringUTF8_invalidUtf8();
+    void readStringUTF8_bomAndLength();
 };
 
 void tst_KadIO::readWriteUInt128_roundTrip()
@@ -209,6 +214,49 @@ void tst_KadIO::fileSizeTagValue_acceptsIntAndBsob8()
 
     QCOMPARE(io::fileSizeTagValue(Tag::makeBsob(uint8{FT_FILESIZE}, le.left(7))), uint64{0});
     QCOMPARE(io::fileSizeTagValue(Tag(uint8{FT_FILESIZE}, QStringLiteral("x"))), uint64{0});
+}
+
+void tst_KadIO::readStringUTF8_fileNamesSurvive()
+{
+    for (const QString& name : eMule::testing::westernFileNames() + eMule::testing::unicodeFileNames()) {
+        for (const bool optACP : {false, true}) {
+            SafeMemFile f;
+            io::writeKadTag(f, Tag(uint8{FT_FILENAME}, name));
+            f.seek(0, SEEK_SET);
+            QCOMPARE(io::readKadTag(f, optACP).strValue(), name);
+        }
+    }
+}
+
+// Search results read Windows-1252; what we index keeps its U+FFFD
+void tst_KadIO::readStringUTF8_invalidUtf8()
+{
+    for (const QString& name : {QStringLiteral("Männer – Größe.avi"), QStringLiteral("El Niño “A”.mp3")}) {
+        const QByteArray raw = encodeCp1252(name);
+        SafeMemFile f;
+        f.writeUInt16(static_cast<uint16>(raw.size()));
+        f.write(raw.constData(), raw.size());
+        f.seek(0, SEEK_SET);
+        QCOMPARE(io::readStringUTF8(f, true), name);
+        f.seek(0, SEEK_SET);
+        QVERIFY(io::readStringUTF8(f, false).contains(QChar::ReplacementCharacter));
+    }
+}
+
+void tst_KadIO::readStringUTF8_bomAndLength()
+{
+    for (const bool optACP : {false, true}) {
+        SafeMemFile f;
+        f.writeString(QStringLiteral("한국 Größe"), UTF8Mode::OptBOM);
+        f.seek(0, SEEK_SET);
+        QCOMPARE(io::readStringUTF8(f, optACP), QStringLiteral("한국 Größe"));
+
+        SafeMemFile cut;
+        cut.writeUInt16(500);
+        cut.write("abc", 3);
+        cut.seek(0, SEEK_SET);
+        QVERIFY_THROWS_EXCEPTION(FileException, io::readStringUTF8(cut, optACP));
+    }
 }
 
 QTEST_GUILESS_MAIN(tst_KadIO)

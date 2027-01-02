@@ -365,7 +365,7 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
     Then it updates the port, answers nothing (no `0x52`), and checks no slot or firewall
     rule. Anything else goes the normal claim path; a buddy that does not know refreshes
     refuses it there ("already a known client" / own buddy), harmless.
-  - When: with every `OP_BUDDYPING` (every 4 min), and on demand
+  - When: with every `OP_BUDDYPING` (`buddyPingMinutes`, default 4), and on demand
     when our buddy relays a `0xA0` to us. Either one only ≥ 45 s (ms clock) after the last
     `0x51` to that IP, the one that found the buddy included: the buddy's flood check allows
     one `0x51` per 30 s per IP and charges dropped ones too, so a 30 s cadence under frequent

@@ -976,11 +976,9 @@ public:
     bool sendBuddyClaim();
     [[nodiscard]] bool allowIncomingBuddyPingPong() const;
     [[nodiscard]] bool sendBuddyPingPong() const;
+    /// Next own ping in Preferences::buddyPingMinutes(). At any value a stock buddy answers one
+    /// at least every 20 min, inside ClientReqSocket::kBuddySilenceLimitMs.
     void setLastBuddyPingPongTime();
-    /// Not MFC (10 min): a NAT or VPN gateway that forgets idle TCP after 5 min cut the buddy
-    /// link unnoticed (#388). Above the 3-min limit of every receiver; a stock buddy answers
-    /// every fourth ping (16 min), inside ClientReqSocket::kBuddySilenceLimitMs.
-    static constexpr uint64 kBuddyPingIntervalMs = 4 * 60 * 1000;
     /// The stamp is the next allowed time of our own ping. For tests.
     void setNextBuddyPingPongTime(uint64 tick) { m_lastBuddyPingPongTime = tick; }
     /// Tick of the last incoming ping we answered. For tests: a new client accepts none for 3 min.

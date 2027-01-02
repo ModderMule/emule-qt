@@ -1,5 +1,6 @@
 #include <QTest>
 
+#include "FileNameSamples.h"
 #include "TestHelpers.h"
 #include "utils/StringUtils.h"
 
@@ -245,6 +246,51 @@ private slots:
     {
         QCOMPARE(eMule::formatDuration(std::chrono::seconds(-5)),
                  QStringLiteral("0s"));
+    }
+
+    // ---- Windows-1252 and the UTF-8 guess ----
+
+    void testCp1252KeepsEveryByte()
+    {
+        QByteArray all;
+        for (int b = 0; b < 256; ++b)
+            all.append(static_cast<char>(b));
+        const QString text = eMule::decodeCp1252(all);
+        QCOMPARE(text.size(), 256);
+        QCOMPARE(eMule::encodeCp1252(text), all);
+        QCOMPARE(text.at(0x80), QChar(0x20AC));
+        QCOMPARE(text.at(0x81), QChar(0x0081));   // undefined
+        QCOMPARE(text.at(0x96), QChar(0x2013));
+        QCOMPARE(text.at(0xFC), QChar(0x00FC));
+        QCOMPARE(eMule::encodeCp1252(QStringLiteral("한a")), QByteArray("?a"));
+    }
+
+    void testCp1252WesternNames()
+    {
+        QCOMPARE(eMule::decodeCp1252(QByteArray("Gro\xDF\x96Klein")), QStringLiteral("Groß–Klein"));
+        QCOMPARE(eMule::decodeCp1252(QByteArray("Ni\xF1o \x93""A\x94")), QStringLiteral("Niño “A”"));
+        for (const QString& name : eMule::testing::westernFileNames()) {
+            const QByteArray raw = eMule::encodeCp1252(name);
+            QVERIFY2(raw.count('?') == name.count(u'?'), qPrintable(name));
+            QCOMPARE(eMule::decodeCp1252(raw), name);
+        }
+    }
+
+    void testLooksLikeUtf8()
+    {
+        for (const QString& name : eMule::testing::westernFileNames()) {
+            QVERIFY2(eMule::looksLikeUtf8(name.toUtf8()), qPrintable(name));
+            QVERIFY2(!eMule::looksLikeUtf8(eMule::encodeCp1252(name)), qPrintable(name));
+        }
+        for (const QString& name : eMule::testing::unicodeFileNames()) {
+            if (name == QStringLiteral("Männer.mp3").normalized(QString::NormalizationForm_D))
+                continue;   // one lone combining mark: too little to tell
+            QVERIFY2(eMule::looksLikeUtf8(name.toUtf8()), qPrintable(name));
+        }
+        for (const QByteArray& raw : eMule::testing::legacyCodepageNames())
+            QVERIFY2(!eMule::looksLikeUtf8(raw), raw.toHex().constData());
+        QVERIFY(!eMule::looksLikeUtf8("plain.mp3"));   // ASCII reads the same either way
+        QVERIFY(!eMule::looksLikeUtf8({}));
     }
 
     // ---- EMUSTR macro ----

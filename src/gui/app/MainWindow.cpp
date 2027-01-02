@@ -745,14 +745,6 @@ void MainWindow::showOptionsDialog(int page)
     });
     QString showFeed;   // "Show Feed" closed the dialog
     connect(&dlg, &OptionsDialog::showFeedRequested, this, [&showFeed](const QString& name) { showFeed = name; });
-    const bool hadSpeedGraph = (m_speedGraph != nullptr);
-    const bool hadDwlPercentage = thePrefs.showDwlPercentage();
-    const int hadBarMode = thePrefs.downloadBarMode();
-    const bool hadSimpleUploadBar = thePrefs.simpleUploadBar();
-    const bool hadNetworkNames = thePrefs.showNetworkNames();
-    const bool hadActiveBold = thePrefs.showActiveDownloadsBold();
-    const int hadDepth3D = thePrefs.depth3D();
-    const int hadDateFormat = theUiState.dateFormat();
 
     dlg.exec();
     updateSpeedLimitTip();
@@ -760,19 +752,41 @@ void MainWindow::showOptionsDialog(int page)
     applyToolbarBadges();
     m_ircPanel->applyChatPrefs();
 
-    // Progress bars and date columns read the prefs at paint; paused rows get no push to repaint them
-    if (thePrefs.showDwlPercentage() != hadDwlPercentage
-        || thePrefs.downloadBarMode() != hadBarMode
-        || thePrefs.simpleUploadBar() != hadSimpleUploadBar
-        || thePrefs.showNetworkNames() != hadNetworkNames
-        || thePrefs.showActiveDownloadsBold() != hadActiveBold
-        || thePrefs.depth3D() != hadDepth3D
-        || theUiState.dateFormat() != hadDateFormat)
-        update();
+    applyDisplayPrefs();
+#ifdef EMULE_HAVE_HOSTER_JD
+    updateClickNLoad();
+#endif
+    m_sharedFilesPanel->refreshSharedDirs();   // Directories page edits the share
 
+    m_serverPanel->logWidget()->setIpcTabVisible(thePrefs.enableIpcLog());
+    applyFeatureSwitches();   // again on preferencesMirrored: the core's values land later
+    m_serverPanel->refreshUpdateUrl();   // Options "List..." edits the same URL
+
+    // The daemon reacts to logToDiskCore over IPC; logToDiskGui is ours to act on.
+    LogWidget::applyLogFileSettings();
+
+    if (!showFeed.isEmpty()) {
+        switchToTab(TabSearch);
+        m_searchPanel->showIndexerFeed(showFeed);
+    }
+
+    m_taskbarProgress->setEnabled(theUiState.showTaskbarProgress());
+
+    // Re-apply custom font if changed
+    if (!thePrefs.logFont().isEmpty()) {
+        QFont f;
+        f.fromString(thePrefs.logFont());
+        m_serverPanel->logWidget()->setCustomFont(f);
+        m_messagesPanel->setCustomFont(f);
+        m_ircPanel->setCustomFont(f);
+    }
+}
+
+void MainWindow::applyDisplayPrefs()
+{
     // Rebuild toolbar if speed graph visibility changed
     applyToolbarKeyTips();   // extended controls may have changed
-    if (thePrefs.showSpeedGraph() != hadSpeedGraph)
+    if (thePrefs.showSpeedGraph() != (m_speedGraph != nullptr))
         rebuildToolbar();
     else if (m_speedGraph)
         m_speedGraph->setTimeRangeMinutes(
@@ -793,36 +807,13 @@ void MainWindow::showOptionsDialog(int page)
 #ifdef EMULE_HAVE_HOSTER_JD
     if (m_hosterPanel)
         m_hosterPanel->applyDisplayOptions();
-    updateClickNLoad();
 #endif
-    m_sharedFilesPanel->refreshSharedDirs();   // Directories page edits the share
     applyAlwaysOnTop();   // ext controls switched off: the pin goes with its menu entry
     updateWindowTitle();
-
-    m_serverPanel->logWidget()->setIpcTabVisible(thePrefs.enableIpcLog());
-    applyFeatureSwitches();   // again on preferencesMirrored: the core's values land later
-    m_serverPanel->refreshUpdateUrl();   // Options "List..." edits the same URL
     updateFreeSpaceLabel();
     updateSessionTotalsLabel();
-
-    // The daemon reacts to logToDiskCore over IPC; logToDiskGui is ours to act on.
-    LogWidget::applyLogFileSettings();
-
-    if (!showFeed.isEmpty()) {
-        switchToTab(TabSearch);
-        m_searchPanel->showIndexerFeed(showFeed);
-    }
-
-    m_taskbarProgress->setEnabled(theUiState.showTaskbarProgress());
-
-    // Re-apply custom font if changed
-    if (!thePrefs.logFont().isEmpty()) {
-        QFont f;
-        f.fromString(thePrefs.logFont());
-        m_serverPanel->logWidget()->setCustomFont(f);
-        m_messagesPanel->setCustomFont(f);
-        m_ircPanel->setCustomFont(f);
-    }
+    // Progress bars and date columns read the prefs at paint; paused rows get no push to repaint them
+    update();
 }
 
 void MainWindow::onOptionsClicked()

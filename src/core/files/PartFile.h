@@ -12,6 +12,7 @@
 #include "transfer/EndgameTrim.h"
 #include "files/SourceSaver.h"
 #include "search/FakeFileDetector.h"
+#include "media/Mp4Moov.h"
 #include "crypto/AICHHashSet.h"
 #include "client/ClientStructs.h"
 #include "client/CorruptionBlackBox.h"
@@ -925,7 +926,9 @@ private:
     bool dropCorruptedPart(uint32 partNumber);
     /// "Download preview parts first" applies to this file (pref, or per file in ext mode).
     [[nodiscard]] bool previewPartsFirst() const;
-    /// A preview part: first, last, or the one before a tiny last part.
+    /// Steps m_moov on once the box header it waits for is on disk (read on a worker).
+    void locateMoov();
+    /// A preview part: first, last, the one before a tiny last part, or one with the mp4 index.
     [[nodiscard]] bool isPreviewPartNumber(uint32 part) const;
     /// Report — at most once per kKadSkipLogInterval — why process() wanted a Kad
     /// source search for this file but did not start one.
@@ -1071,6 +1074,11 @@ private:
     time_t m_lastSeenComplete = 0;
     uint32 m_privateMaxSources = 0;
     bool m_previewPrio = false;
+    // mp4 index, or the box header that leads to it (#385)
+    Mp4MoovSpot m_moov{Mp4MoovSpot::State::NeedBytes, 0, 0};
+    uint32 m_moovEpoch = 0;                // addGap(): a read under way is stale
+    bool m_moovReadBusy = false;
+    QDeadlineTimer m_moovRetry;            // after a failed read
     bool m_pauseOnPreview = false;
     uint64 m_streamFocus = 0;              // playFrom(): first byte fetched first
     uint64 m_streamFocusLength = kStreamLead;

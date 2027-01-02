@@ -368,6 +368,7 @@ struct Preferences::Data {
     // eMule 2026 bandwidth: modern OS handles hundreds of half-open connections. MFC default: 9
     uint16 maxHalfConnections = 50;
     uint16 maxServedBuddies = 0;   // Kad: firewalled nodes we relay for, 0 = auto; MFC serves 1
+    uint16 buddyPingMinutes = Preferences::kDefaultBuddyPingMinutes;
     QString bindAddress;
     QString publicIPv6Override;
     // How many distinct peers must independently report the same public IPv6 (via their
@@ -1339,6 +1340,12 @@ uint16 Preferences::maxServedBuddies() const { return get(&Data::maxServedBuddie
 void Preferences::setMaxServedBuddies(uint16 val)
 {
     set(&Data::maxServedBuddies, std::min<uint16>(val, kMaxServedBuddiesLimit));
+}
+
+uint16 Preferences::buddyPingMinutes() const { return get(&Data::buddyPingMinutes); }
+void Preferences::setBuddyPingMinutes(uint16 val)
+{
+    set(&Data::buddyPingMinutes, std::clamp<uint16>(val, 1, kMaxBuddyPingMinutes));
 }
 
 
@@ -5832,6 +5839,39 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("gluetunUrl"), gluetunUrl());
     prefs.insert(QStringLiteral("gluetunApiKey"), gluetunApiKey());
     prefs.insert(QStringLiteral("gluetunPortTarget"), gluetunPortTarget());
+
+    // Display and Files pages. Not here, as they belong to the GUI's machine: tray, icons,
+    // log font, video player, clipboard (CoreAttachment::saveGuiOwnPrefs)
+    prefs.insert(QStringLiteral("depth3D"), static_cast<qint64>(depth3D()));
+    prefs.insert(QStringLiteral("tooltipDelay"), static_cast<qint64>(tooltipDelay()));
+    prefs.insert(QStringLiteral("transferDoubleClick"), transferDoubleClick());
+    prefs.insert(QStringLiteral("showDwlPercentage"), showDwlPercentage());
+    prefs.insert(QStringLiteral("downloadBarMode"), static_cast<qint64>(downloadBarMode()));
+    prefs.insert(QStringLiteral("simpleUploadBar"), simpleUploadBar());
+    prefs.insert(QStringLiteral("showNetworkNames"), showNetworkNames());
+    prefs.insert(QStringLiteral("showActiveDownloadsBold"), showActiveDownloadsBold());
+    prefs.insert(QStringLiteral("showRatesInTitle"), showRatesInTitle());
+    prefs.insert(QStringLiteral("showStatusBarFreeSpace"), showStatusBarFreeSpace());
+    prefs.insert(QStringLiteral("showStatusBarSessionTotals"), showStatusBarSessionTotals());
+    prefs.insert(QStringLiteral("showCatTabInfos"), showCatTabInfos());
+    prefs.insert(QStringLiteral("categoryTabLimit"), static_cast<qint64>(categoryTabLimit()));
+    prefs.insert(QStringLiteral("categoryListGroups"), categoryListGroups());
+    prefs.insert(QStringLiteral("autoRemoveFinishedDownloads"), autoRemoveFinishedDownloads());
+    prefs.insert(QStringLiteral("showTransToolbar"), showTransToolbar());
+    prefs.insert(QStringLiteral("showSpeedGraph"), showSpeedGraph());
+    prefs.insert(QStringLiteral("speedGraphTimeRangeMin"), static_cast<qint64>(speedGraphTimeRangeMin()));
+    prefs.insert(QStringLiteral("storeSearches"), storeSearches());
+    prefs.insert(QStringLiteral("disableKnownClientList"), disableKnownClientList());
+    prefs.insert(QStringLiteral("disableQueueList"), disableQueueList());
+    prefs.insert(QStringLiteral("useAutoCompletion"), useAutoCompletion());
+    prefs.insert(QStringLiteral("useAdvancedCalcRemainingTime"), useAdvancedCalcRemainingTime());
+    prefs.insert(QStringLiteral("autoCleanupFilenames"), autoCleanupFilenames());
+    prefs.insert(QStringLiteral("filenameCleanups"), filenameCleanups());
+    prefs.insert(QStringLiteral("simpleCleanupOptions"), static_cast<qint64>(simpleCleanupOptions()));
+    prefs.insert(QStringLiteral("simpleCleanupSearch"), simpleCleanupSearch());
+    prefs.insert(QStringLiteral("simpleCleanupReplace"), simpleCleanupReplace());
+    prefs.insert(QStringLiteral("simpleCleanupSearchChars"), QCborArray::fromStringList(simpleCleanupSearchChars()));
+    prefs.insert(QStringLiteral("simpleCleanupReplaceChars"), QCborArray::fromStringList(simpleCleanupReplaceChars()));
     return prefs;
 }
 
@@ -6197,6 +6237,44 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->fillGraphs            = p.value(QStringLiteral("fillGraphs")).toBool();
     m_data->statsConnectionsMax   = static_cast<uint32>(p.value(QStringLiteral("statsConnectionsMax")).toInteger());
     m_data->statsConnectionsRatio = static_cast<uint32>(p.value(QStringLiteral("statsConnectionsRatio")).toInteger());
+
+    // Display and Files pages; a key the core does not send keeps its value
+    m_data->depth3D = static_cast<int>(p.value(QStringLiteral("depth3D")).toInteger(m_data->depth3D));
+    m_data->tooltipDelay = static_cast<int>(p.value(QStringLiteral("tooltipDelay")).toInteger(m_data->tooltipDelay));
+    m_data->transferDoubleClick = p.value(QStringLiteral("transferDoubleClick")).toBool(m_data->transferDoubleClick);
+    m_data->showDwlPercentage = p.value(QStringLiteral("showDwlPercentage")).toBool(m_data->showDwlPercentage);
+    m_data->downloadBarMode = std::clamp(static_cast<int>(p.value(QStringLiteral("downloadBarMode")).toInteger(m_data->downloadBarMode)), 0, 2);
+    m_data->simpleUploadBar = p.value(QStringLiteral("simpleUploadBar")).toBool(m_data->simpleUploadBar);
+    m_data->showNetworkNames = p.value(QStringLiteral("showNetworkNames")).toBool(m_data->showNetworkNames);
+    m_data->showActiveDownloadsBold = p.value(QStringLiteral("showActiveDownloadsBold")).toBool(m_data->showActiveDownloadsBold);
+    m_data->showRatesInTitle = p.value(QStringLiteral("showRatesInTitle")).toBool(m_data->showRatesInTitle);
+    m_data->showStatusBarFreeSpace = p.value(QStringLiteral("showStatusBarFreeSpace")).toBool(m_data->showStatusBarFreeSpace);
+    m_data->showStatusBarSessionTotals = p.value(QStringLiteral("showStatusBarSessionTotals")).toBool(m_data->showStatusBarSessionTotals);
+    m_data->showCatTabInfos = p.value(QStringLiteral("showCatTabInfos")).toBool(m_data->showCatTabInfos);
+    m_data->categoryTabLimit = std::clamp(static_cast<int>(p.value(QStringLiteral("categoryTabLimit")).toInteger(m_data->categoryTabLimit)), 0, kMaxCategories);
+    m_data->categoryListGroups = p.value(QStringLiteral("categoryListGroups")).toBool(m_data->categoryListGroups);
+    m_data->autoRemoveFinishedDownloads = p.value(QStringLiteral("autoRemoveFinishedDownloads")).toBool(m_data->autoRemoveFinishedDownloads);
+    m_data->showTransToolbar = p.value(QStringLiteral("showTransToolbar")).toBool(m_data->showTransToolbar);
+    m_data->showSpeedGraph = p.value(QStringLiteral("showSpeedGraph")).toBool(m_data->showSpeedGraph);
+    m_data->speedGraphTimeRangeMin = static_cast<uint32>(p.value(QStringLiteral("speedGraphTimeRangeMin")).toInteger(m_data->speedGraphTimeRangeMin));
+    m_data->storeSearches = p.value(QStringLiteral("storeSearches")).toBool(m_data->storeSearches);
+    m_data->disableKnownClientList = p.value(QStringLiteral("disableKnownClientList")).toBool(m_data->disableKnownClientList);
+    m_data->disableQueueList = p.value(QStringLiteral("disableQueueList")).toBool(m_data->disableQueueList);
+    m_data->useAutoCompletion = p.value(QStringLiteral("useAutoCompletion")).toBool(m_data->useAutoCompletion);
+    m_data->useAdvancedCalcRemainingTime = p.value(QStringLiteral("useAdvancedCalcRemainingTime")).toBool(m_data->useAdvancedCalcRemainingTime);
+    m_data->autoCleanupFilenames = p.value(QStringLiteral("autoCleanupFilenames")).toBool(m_data->autoCleanupFilenames);
+    m_data->filenameCleanups = p.value(QStringLiteral("filenameCleanups")).toString(m_data->filenameCleanups);
+    m_data->simpleCleanupOptions = static_cast<int>(p.value(QStringLiteral("simpleCleanupOptions")).toInteger(m_data->simpleCleanupOptions));
+    m_data->simpleCleanupSearch = p.value(QStringLiteral("simpleCleanupSearch")).toString(m_data->simpleCleanupSearch);
+    m_data->simpleCleanupReplace = p.value(QStringLiteral("simpleCleanupReplace")).toString(m_data->simpleCleanupReplace);
+    for (const auto& [key, list] : {std::pair{QStringLiteral("simpleCleanupSearchChars"), &m_data->simpleCleanupSearchChars},
+                                    std::pair{QStringLiteral("simpleCleanupReplaceChars"), &m_data->simpleCleanupReplaceChars}}) {
+        if (!p.contains(key))
+            continue;
+        list->clear();
+        for (const QCborValue& v : p.value(key).toArray())
+            list->append(v.toString());
+    }
 
     // Extended (PPgTweaks)
     m_data->maxConsPerFive              = static_cast<uint16>(p.value(QStringLiteral("maxConsPerFive")).toInteger());
@@ -6744,6 +6822,8 @@ bool Preferences::load(const QString& filePath)
             // clamp before narrowing: -1 would wrap to the maximum
             m_data->maxServedBuddies = static_cast<uint16>(
                 std::clamp<int>(n["maxServedBuddies"].as<int>(m_data->maxServedBuddies), 0, kMaxServedBuddiesLimit));
+            m_data->buddyPingMinutes = static_cast<uint16>(
+                std::clamp<int>(n["buddyPingMinutes"].as<int>(m_data->buddyPingMinutes), 1, kMaxBuddyPingMinutes));
             m_data->bindAddress = QString::fromStdString(n["bindAddress"].as<std::string>(m_data->bindAddress.toStdString()));
             m_data->publicIPv6Override = QString::fromStdString(n["publicIPv6Override"].as<std::string>(m_data->publicIPv6Override.toStdString()));
             m_data->ipv6PublicPeerConfirmThreshold = n["ipv6PublicPeerConfirmThreshold"].as<uint32>(m_data->ipv6PublicPeerConfirmThreshold);
@@ -8734,6 +8814,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "maxConnections" << YAML::Value << static_cast<int>(m_data->maxConnections);
     out << YAML::Key << "maxHalfConnections" << YAML::Value << static_cast<int>(m_data->maxHalfConnections);
     out << YAML::Key << "maxServedBuddies" << YAML::Value << static_cast<int>(m_data->maxServedBuddies);
+    out << YAML::Key << "buddyPingMinutes" << YAML::Value << static_cast<int>(m_data->buddyPingMinutes);
     out << YAML::Key << "bindAddress" << YAML::Value << m_data->bindAddress.toStdString();
     out << YAML::Key << "publicIPv6Override" << YAML::Value << m_data->publicIPv6Override.toStdString();
     out << YAML::Key << "ipv6PublicPeerConfirmThreshold" << YAML::Value << static_cast<int>(m_data->ipv6PublicPeerConfirmThreshold);

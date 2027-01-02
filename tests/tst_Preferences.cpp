@@ -493,6 +493,25 @@ private slots:
         QCOMPARE(loaded.tempDirs(), QStringList{AppConfig::baseDir() + QStringLiteral("/Temp")});
     }
 
+    // YAML only (#388): kept over save and load, not offered to the GUI
+    void buddyPingMinutes_roundTrip()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+        Preferences prefs;
+        prefs.load(file);
+        QCOMPARE(prefs.buddyPingMinutes(), static_cast<uint16>(4));
+        QVERIFY(!prefs.toIpcMap().contains(QStringLiteral("buddyPingMinutes")));
+        prefs.setBuddyPingMinutes(2);
+        QVERIFY(prefs.save());
+
+        Preferences loaded;
+        loaded.load(file);
+        QCOMPARE(loaded.buddyPingMinutes(), static_cast<uint16>(2));
+        loaded.setBuddyPingMinutes(60);
+        QCOMPARE(loaded.buddyPingMinutes(), static_cast<uint16>(10));
+    }
+
     // A hand-edited file is the one path past the Options ranges.
     void load_clampsOutOfRangeValues()
     {
@@ -500,7 +519,7 @@ private slots:
         const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
         QFile seed(file);
         QVERIFY(seed.open(QIODevice::WriteOnly));
-        seed.write("network:\n  maxServedBuddies: -1\n"
+        seed.write("network:\n  maxServedBuddies: -1\n  buddyPingMinutes: 0\n"
                    "bandwidth:\n  uploadSlotTargetRate: 5\n"
                    "transfer:\n  queueSize: 5\n"
                    "serverConnection:\n  deadServerRetries: 500\n  globalSearchCatalogueServers: 500\n"
@@ -510,6 +529,7 @@ private slots:
         Preferences loaded;
         loaded.load(file);
         QCOMPARE(loaded.maxServedBuddies(), static_cast<uint16>(0));   // auto, not wrapped to 32
+        QCOMPARE(loaded.buddyPingMinutes(), static_cast<uint16>(1));
         QCOMPARE(loaded.queueSize(), uint32{2000});
         QCOMPARE(loaded.uploadSlotTargetRate(), uint32{12});
         QCOMPARE(loaded.deadServerRetries(), uint32{99});
@@ -650,6 +670,51 @@ private slots:
         mirror.updateFromCbor(loaded.toIpcMap());
         QCOMPARE(mirror.ed3kHashRamMiB(), 300);
         QCOMPARE(mirror.ed3kHashCacheLowRamPercent(), 10);
+    }
+
+    // Display options reach a GUI whose preferences.yml is not the core's
+    void displayOptions_ipcMirror()
+    {
+        Preferences core;
+        core.setCategoryTabLimit(3);
+        core.setCategoryListGroups(false);
+        core.setDepth3D(2);
+        core.setDownloadBarMode(1);
+        core.setShowRatesInTitle(true);
+        core.setShowSpeedGraph(false);
+        core.setSpeedGraphTimeRangeMin(30);
+        core.setFilenameCleanups(QStringLiteral("foo|bar"));
+        core.setSimpleCleanupSearchChars({QStringLiteral("x")});
+        core.setSimpleCleanupReplaceChars({QStringLiteral("y")});
+        core.setShowTrayIcon(false);
+
+        Preferences gui;
+        gui.setVideoPlayerCommand(QStringLiteral("vlc"));
+        gui.updateFromCbor(core.toIpcMap());
+        QCOMPARE(gui.categoryTabLimit(), 3);
+        QCOMPARE(gui.categoryListGroups(), false);
+        QCOMPARE(gui.depth3D(), 2);
+        QCOMPARE(gui.downloadBarMode(), 1);
+        QCOMPARE(gui.showRatesInTitle(), true);
+        QCOMPARE(gui.showSpeedGraph(), false);
+        QCOMPARE(gui.speedGraphTimeRangeMin(), 30u);
+        QCOMPARE(gui.filenameCleanups(), QStringLiteral("foo|bar"));
+        QCOMPARE(gui.simpleCleanupSearchChars(), QStringList{QStringLiteral("x")});
+        QCOMPARE(gui.simpleCleanupReplaceChars(), QStringList{QStringLiteral("y")});
+        // the GUI machine's own
+        QCOMPARE(gui.showTrayIcon(), true);
+        QCOMPARE(gui.videoPlayerCommand(), QStringLiteral("vlc"));
+
+        // 0 = option off
+        core.setCategoryTabLimit(0);
+        gui.updateFromCbor(core.toIpcMap());
+        QCOMPARE(gui.categoryTabLimit(), 0);
+
+        // keys not sent: values stay
+        gui.updateFromCbor(QCborMap{});
+        QCOMPARE(gui.categoryTabLimit(), 0);
+        QCOMPARE(gui.categoryListGroups(), false);
+        QCOMPARE(gui.simpleCleanupSearchChars(), QStringList{QStringLiteral("x")});
     }
 
     // candidate files: YAML only, clamped

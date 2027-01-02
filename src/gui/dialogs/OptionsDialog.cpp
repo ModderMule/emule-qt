@@ -8218,46 +8218,20 @@ void OptionsDialog::loadSettings()
     loadTunnelPeers();
 
     // Display page
-    m_depth3DSlider->setValue(thePrefs.depth3D());
-    m_tooltipDelaySpin->setValue(thePrefs.tooltipDelay());
     m_showTrayIconCheck->setChecked(thePrefs.showTrayIcon());
     m_minimizeToTrayCheck->setChecked(thePrefs.minimizeToTray());
     m_closeToTrayCheck->setChecked(thePrefs.closeToTray());
     m_minimizeToTrayCheck->setEnabled(thePrefs.showTrayIcon());
     m_closeToTrayCheck->setEnabled(thePrefs.showTrayIcon());
-    m_transferDoubleClickCheck->setChecked(thePrefs.transferDoubleClick());
-    m_showDwlPercentageCheck->setChecked(thePrefs.showDwlPercentage());
-    m_downloadBarModeCombo->setCurrentIndex(thePrefs.downloadBarMode());
-    m_simpleUploadBarCheck->setChecked(thePrefs.simpleUploadBar());
-    m_showNetworkNamesCheck->setChecked(thePrefs.showNetworkNames());
     refreshDateFormatSamples();
     m_dateFormatCombo->setCurrentIndex(static_cast<int>(dateFormatModeFromInt(theUiState.dateFormat())));
-    m_showActiveDownloadsBoldCheck->setChecked(thePrefs.showActiveDownloadsBold());
-    m_showRatesInTitleCheck->setChecked(thePrefs.showRatesInTitle());
-    m_showStatusBarFreeSpaceCheck->setChecked(thePrefs.showStatusBarFreeSpace());
-    m_showStatusBarSessionTotalsCheck->setChecked(thePrefs.showStatusBarSessionTotals());
-    m_showCatTabInfosCheck->setChecked(thePrefs.showCatTabInfos());
-    const int categoryTabLimit = thePrefs.categoryTabLimit();
-    m_categoryListCheck->setChecked(categoryTabLimit > 0);
-    m_categoryTabLimitSpin->setValue(categoryTabLimit > 0 ? categoryTabLimit : Preferences::kDefaultCategoryTabLimit);
-    m_categoryTabLimitSpin->setEnabled(categoryTabLimit > 0);
-    m_categoryListGroupsCheck->setChecked(thePrefs.categoryListGroups());
-    m_categoryListGroupsCheck->setEnabled(categoryTabLimit > 0);
-    m_autoRemoveFinishedCheck->setChecked(thePrefs.autoRemoveFinishedDownloads());
-    m_showTransToolbarCheck->setChecked(thePrefs.showTransToolbar());
     m_downloadStatusFilterCheck->setChecked(theUiState.showDownloadStatusFilter());
     m_downloadSortHistoryCheck->setChecked(theUiState.downloadSortHistory());
     m_torrentStatusFilterCheck->setChecked(theUiState.showTorrentStatusFilter());
     m_hosterStatusFilterCheck->setChecked(theUiState.showHosterStatusFilter());
     for (const auto& [id, check] : std::as_const(m_searchMethodChecks))   // Extended page
         check->setChecked(!theUiState.hiddenSearchMethods().contains(id));
-    m_showSpeedGraphCheck->setChecked(thePrefs.showSpeedGraph());
-    m_speedGraphTimeSpin->setValue(static_cast<int>(thePrefs.speedGraphTimeRangeMin()));
-    m_storeSearchesCheck->setChecked(thePrefs.storeSearches());
     m_showTaskbarProgressCheck->setChecked(theUiState.showTaskbarProgress());
-    m_disableKnownClientListCheck->setChecked(thePrefs.disableKnownClientList());
-    m_disableQueueListCheck->setChecked(thePrefs.disableQueueList());
-    m_useAutoCompletionCheck->setChecked(thePrefs.useAutoCompletion());
     m_useOriginalIconsCheck->setChecked(thePrefs.useOriginalIcons());
     m_initialUseOriginalIcons = thePrefs.useOriginalIcons();
     m_showCountryFlagsCheck->setChecked(theUiState.showCountryFlags());
@@ -8282,11 +8256,8 @@ void OptionsDialog::loadSettings()
 
     // Files page (GUI-only)
     m_watchClipboardCheck->setChecked(thePrefs.watchClipboard4ED2KLinks());
-    m_advancedCalcRemainingCheck->setChecked(thePrefs.useAdvancedCalcRemainingTime());
     m_videoPlayerCmdEdit->setText(thePrefs.videoPlayerCommand());
     m_videoPlayerArgsEdit->setText(thePrefs.videoPlayerArgs());
-    m_autoCleanupFilenamesCheck->setChecked(thePrefs.autoCleanupFilenames());
-    m_filenameCleanups = thePrefs.filenameCleanups();
 
     // Notifications page (GUI-side)
     m_soundGroup->button(thePrefs.notifySoundType())->setChecked(true);
@@ -8646,6 +8617,7 @@ bool OptionsDialog::saveSettings()
     // Core settings: the core is the only writer of preferences.yml
     bool saved = true;
     if (m_ipc) {
+        CoreAttachment::saveGuiOwnPrefs();   // that file is not this one with a remote or Docker core
         saved = sendCoreSettings();
     } else {
         // No core at all: save locally
@@ -8947,6 +8919,7 @@ bool OptionsDialog::saveSettings()
 
 void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
 {
+    fillDisplaySettings(prefs);
     m_nickEdit->setText(prefs.value(QStringLiteral("nick")).toString());
 
     // Connection page
@@ -9591,6 +9564,63 @@ void OptionsDialog::applyWizardResult(const QCborMap& applied)
     for (const QCborValue& key : applied.keys())
         if (const auto it = shown.constFind(key.toString()); it != shown.cend())
             m_savedSettings.insert(it.key(), it.value());
+}
+
+void OptionsDialog::fillDisplaySettings(const QCborMap& prefs)
+{
+    m_depth3DSlider->setValue(
+        static_cast<int>(prefs.value(QStringLiteral("depth3D")).toInteger(thePrefs.depth3D())));
+    m_tooltipDelaySpin->setValue(
+        static_cast<int>(prefs.value(QStringLiteral("tooltipDelay")).toInteger(thePrefs.tooltipDelay())));
+    m_transferDoubleClickCheck->setChecked(
+        prefs.value(QStringLiteral("transferDoubleClick")).toBool(thePrefs.transferDoubleClick()));
+    m_showDwlPercentageCheck->setChecked(
+        prefs.value(QStringLiteral("showDwlPercentage")).toBool(thePrefs.showDwlPercentage()));
+    m_downloadBarModeCombo->setCurrentIndex(
+        static_cast<int>(prefs.value(QStringLiteral("downloadBarMode")).toInteger(thePrefs.downloadBarMode())));
+    m_simpleUploadBarCheck->setChecked(
+        prefs.value(QStringLiteral("simpleUploadBar")).toBool(thePrefs.simpleUploadBar()));
+    m_showNetworkNamesCheck->setChecked(
+        prefs.value(QStringLiteral("showNetworkNames")).toBool(thePrefs.showNetworkNames()));
+    m_showActiveDownloadsBoldCheck->setChecked(
+        prefs.value(QStringLiteral("showActiveDownloadsBold")).toBool(thePrefs.showActiveDownloadsBold()));
+    m_showRatesInTitleCheck->setChecked(
+        prefs.value(QStringLiteral("showRatesInTitle")).toBool(thePrefs.showRatesInTitle()));
+    m_showStatusBarFreeSpaceCheck->setChecked(
+        prefs.value(QStringLiteral("showStatusBarFreeSpace")).toBool(thePrefs.showStatusBarFreeSpace()));
+    m_showStatusBarSessionTotalsCheck->setChecked(
+        prefs.value(QStringLiteral("showStatusBarSessionTotals")).toBool(thePrefs.showStatusBarSessionTotals()));
+    m_showCatTabInfosCheck->setChecked(
+        prefs.value(QStringLiteral("showCatTabInfos")).toBool(thePrefs.showCatTabInfos()));
+    m_autoRemoveFinishedCheck->setChecked(
+        prefs.value(QStringLiteral("autoRemoveFinishedDownloads")).toBool(thePrefs.autoRemoveFinishedDownloads()));
+    m_showTransToolbarCheck->setChecked(
+        prefs.value(QStringLiteral("showTransToolbar")).toBool(thePrefs.showTransToolbar()));
+    m_showSpeedGraphCheck->setChecked(
+        prefs.value(QStringLiteral("showSpeedGraph")).toBool(thePrefs.showSpeedGraph()));
+    m_speedGraphTimeSpin->setValue(
+        static_cast<int>(prefs.value(QStringLiteral("speedGraphTimeRangeMin")).toInteger(thePrefs.speedGraphTimeRangeMin())));
+    m_storeSearchesCheck->setChecked(
+        prefs.value(QStringLiteral("storeSearches")).toBool(thePrefs.storeSearches()));
+    m_disableKnownClientListCheck->setChecked(
+        prefs.value(QStringLiteral("disableKnownClientList")).toBool(thePrefs.disableKnownClientList()));
+    m_disableQueueListCheck->setChecked(
+        prefs.value(QStringLiteral("disableQueueList")).toBool(thePrefs.disableQueueList()));
+    m_useAutoCompletionCheck->setChecked(
+        prefs.value(QStringLiteral("useAutoCompletion")).toBool(thePrefs.useAutoCompletion()));
+    m_advancedCalcRemainingCheck->setChecked(
+        prefs.value(QStringLiteral("useAdvancedCalcRemainingTime")).toBool(thePrefs.useAdvancedCalcRemainingTime()));
+    m_autoCleanupFilenamesCheck->setChecked(
+        prefs.value(QStringLiteral("autoCleanupFilenames")).toBool(thePrefs.autoCleanupFilenames()));
+    m_filenameCleanups = prefs.value(QStringLiteral("filenameCleanups")).toString(thePrefs.filenameCleanups());
+    const int categoryTabLimit = static_cast<int>(
+        prefs.value(QStringLiteral("categoryTabLimit")).toInteger(thePrefs.categoryTabLimit()));
+    m_categoryListCheck->setChecked(categoryTabLimit > 0);
+    m_categoryTabLimitSpin->setValue(categoryTabLimit > 0 ? categoryTabLimit : Preferences::kDefaultCategoryTabLimit);
+    m_categoryTabLimitSpin->setEnabled(categoryTabLimit > 0);
+    m_categoryListGroupsCheck->setChecked(
+        prefs.value(QStringLiteral("categoryListGroups")).toBool(thePrefs.categoryListGroups()));
+    m_categoryListGroupsCheck->setEnabled(categoryTabLimit > 0);
 }
 
 void OptionsDialog::fillDaemonSettingsFromPrefs()

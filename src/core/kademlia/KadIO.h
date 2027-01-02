@@ -31,6 +31,8 @@ float readFloat(FileDataIO& f);
 void writeFloat(FileDataIO& f, float val);
 
 // -- UTF-8 strings ------------------------------------------------------------
+/// @p optACP: invalid UTF-8 reads as Windows-1252, not U+FFFD. For search results only:
+/// what we index and serve stays as it was published.
 QString readStringUTF8(FileDataIO& f, bool optACP = false);
 void writeStringUTF8(FileDataIO& f, const QString& str);
 

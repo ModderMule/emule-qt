@@ -1,9 +1,11 @@
 #include "app/CoreAttachment.h"
 
+#include "app/AppConfig.h"
 #include "net/OwnAddress.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
 
+#include <QFileInfo>
 #include <QHash>
 #include <QHostAddress>
 #include <QPainter>
@@ -69,6 +71,41 @@ void CoreAttachment::forgetRemoteInPrefs(const QString& prefsPath, const QString
     file.setIpcListenAddress(host.isEmpty() ? QStringLiteral("127.0.0.1") : host);
     file.setIpcPort(port);
     file.save();
+}
+
+void CoreAttachment::saveGuiOwnPrefs()
+{
+    const QString path = thePrefs.filePath();
+    if (path.isEmpty() || AppConfig::coreRunningFor(QFileInfo(path).absolutePath()))
+        return;
+    Preferences file;   // fresh: thePrefs holds the remote core's settings
+    if (!file.load(path))
+        return;
+    bool changed = false;
+    const auto take = [&](auto get, auto set) {
+        const auto value = (thePrefs.*get)();
+        if ((file.*get)() == value)
+            return;
+        (file.*set)(value);
+        changed = true;
+    };
+    take(&Preferences::promptOnExit, &Preferences::setPromptOnExit);
+    take(&Preferences::startMinimized, &Preferences::setStartMinimized);
+    take(&Preferences::showSplashScreen, &Preferences::setShowSplashScreen);
+    take(&Preferences::bringToFrontOnLinkClick, &Preferences::setBringToFrontOnLinkClick);
+    take(&Preferences::startWithOS, &Preferences::setStartWithOS);
+    take(&Preferences::showTrayIcon, &Preferences::setShowTrayIcon);
+    take(&Preferences::minimizeToTray, &Preferences::setMinimizeToTray);
+    take(&Preferences::closeToTray, &Preferences::setCloseToTray);
+    take(&Preferences::useOriginalIcons, &Preferences::setUseOriginalIcons);
+    take(&Preferences::logFont, &Preferences::setLogFont);
+    take(&Preferences::watchClipboard4ED2KLinks, &Preferences::setWatchClipboard4ED2KLinks);
+    take(&Preferences::videoPlayerCommand, &Preferences::setVideoPlayerCommand);
+    take(&Preferences::videoPlayerArgs, &Preferences::setVideoPlayerArgs);
+    take(&Preferences::notifySoundType, &Preferences::setNotifySoundType);
+    take(&Preferences::notifySoundFile, &Preferences::setNotifySoundFile);
+    if (changed)
+        file.save();
 }
 
 void CoreAttachment::setTarget(const QString& host, uint16_t port, bool remote)

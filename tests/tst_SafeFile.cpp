@@ -1,9 +1,13 @@
 /// @file tst_SafeFile.cpp
 /// @brief Tests for SafeFile.h — FileDataIO, SafeFile, SafeMemFile.
 
+#include "FileNameSamples.h"
 #include "TestHelpers.h"
 
+#include "protocol/Tag.h"
+#include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 #include "utils/OtherFunctions.h"
 
 #include <QDir>
@@ -28,6 +32,9 @@ private slots:
     void memFile_writeReadString_latin1();
     void memFile_writeReadString_utf8BOM();
     void memFile_writeReadString_rawUTF8();
+    void memFile_fileNamesSurvive();
+    void memFile_legacyBytesGoBackUnchanged();
+    void memFile_guessUtf8();
     void memFile_writeLongString();
     void memFile_seekAndPosition();
     void memFile_readFromExistingData();
@@ -127,6 +134,62 @@ void tst_SafeFile::memFile_writeReadString_rawUTF8()
 
     const QString result = f.readString(true);
     QCOMPARE(result, original);
+}
+
+// Same letters back from our own files and from peers, with and without UTF-8
+void tst_SafeFile::memFile_fileNamesSurvive()
+{
+    const auto roundTrip = [](const QString& name, UTF8Mode mode, bool optUTF8) {
+        SafeMemFile f;
+        f.writeString(name, mode);
+        Tag(uint8{FT_FILENAME}, name).writeNewEd2kTag(f, mode);
+        f.seek(0, 0);
+        const QString plain = f.readString(optUTF8);
+        const Tag tag(f, optUTF8);
+        return QStringList{plain, tag.strValue()};
+    };
+
+    for (const QString& name : eMule::testing::westernFileNames() + eMule::testing::unicodeFileNames()) {
+        const QStringList same{name, name};
+        QCOMPARE(roundTrip(name, UTF8Mode::OptBOM, true), same);
+        QCOMPARE(roundTrip(name, UTF8Mode::OptBOM, false), same);
+        QCOMPARE(roundTrip(name, UTF8Mode::Raw, true), same);
+    }
+    for (const QString& name : eMule::testing::westernFileNames())
+        QCOMPARE(roundTrip(name, UTF8Mode::None, false), (QStringList{name, name}));
+}
+
+// A folder name of an old client is sent back to it to list the folder
+void tst_SafeFile::memFile_legacyBytesGoBackUnchanged()
+{
+    QList<QByteArray> names = eMule::testing::legacyCodepageNames();
+    names.append(QByteArray("Gro\xDF\x96Klein \x93M\xFCnchen\x94 \x81\x8D"));
+    for (const QByteArray& raw : names) {
+        SafeMemFile in;
+        in.writeUInt16(static_cast<uint16>(raw.size()));
+        in.write(raw.constData(), raw.size());
+        in.seek(0, 0);
+
+        SafeMemFile out;
+        out.writeString(in.readString(false), UTF8Mode::None);
+        QCOMPARE(out.buffer(), in.buffer());
+    }
+}
+
+void tst_SafeFile::memFile_guessUtf8()
+{
+    const auto read = [](const QByteArray& raw, bool guess) {
+        SafeMemFile f;
+        f.write(raw.constData(), raw.size());
+        f.seek(0, 0);
+        f.setGuessUtf8(guess);
+        return f.readString(false, static_cast<uint32>(raw.size()));
+    };
+    for (const QString& name : eMule::testing::westernFileNames()) {
+        QCOMPARE(read(name.toUtf8(), true), name);
+        QCOMPARE(read(encodeCp1252(name), true), name);
+        QCOMPARE(read(encodeCp1252(name), false), name);
+    }
 }
 
 void tst_SafeFile::memFile_writeLongString()

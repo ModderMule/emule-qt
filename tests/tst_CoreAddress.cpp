@@ -9,12 +9,14 @@
 
 #include "TestHelpers.h"
 
+#include "app/AppConfig.h"
 #include "app/CoreAttachment.h"
 #include "net/OwnAddress.h"
 #include "prefs/Preferences.h"
 
 #include <QHostAddress>
 #include <QHostInfo>
+#include <QLockFile>
 #include <QNetworkInterface>
 #include <QTemporaryDir>
 #include <QTest>
@@ -58,6 +60,7 @@ private slots:
     void refreshReplacesCachedAnswer();
     void failedRefreshKeepsCachedAnswer();
     void forgetRemoteInPrefs();
+    void saveGuiOwnPrefs();
 
 private:
     /// DNS answer per name; a missing name times out
@@ -406,6 +409,34 @@ void tst_CoreAddress::forgetRemoteInPrefs()
     store(QStringLiteral("192.0.2.7"));
     CoreAttachment::forgetRemoteInPrefs(path, QString(), 4799);
     QCOMPARE(stored(), std::pair(QStringLiteral("127.0.0.1"), eMule::uint16(4799)));
+}
+
+// Remote core: this machine's settings go to the local file, the core's do not
+void tst_CoreAddress::saveGuiOwnPrefs()
+{
+    using eMule::thePrefs;
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("preferences.yml"));
+    QVERIFY(Preferences().saveTo(path));
+    thePrefs.load(path);
+    thePrefs.setCloseToTray(true);
+    thePrefs.setVideoPlayerCommand(QStringLiteral("myplayer"));
+    thePrefs.setNick(QStringLiteral("remote nick"));
+    const auto stored = [&path] {
+        Preferences p;
+        p.load(path);
+        return std::tuple(p.closeToTray(), p.videoPlayerCommand() == thePrefs.videoPlayerCommand(), p.nick() == thePrefs.nick());
+    };
+
+    {
+        // a core runs on this file: its own to write
+        QLockFile core(eMule::AppConfig::coreLockPath(dir.path()));
+        QVERIFY(core.tryLock(0));
+        CoreAttachment::saveGuiOwnPrefs();
+        QCOMPARE(stored(), std::tuple(false, false, false));
+    }
+    CoreAttachment::saveGuiOwnPrefs();
+    QCOMPARE(stored(), std::tuple(true, true, false));
 }
 
 QTEST_GUILESS_MAIN(tst_CoreAddress)

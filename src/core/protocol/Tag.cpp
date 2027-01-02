@@ -4,6 +4,7 @@
 
 #include "Tag.h"
 #include "utils/Log.h"
+#include "utils/StringUtils.h"
 
 
 namespace eMule {
@@ -435,7 +436,7 @@ bool Tag::writeNewEd2kTag(FileDataIO& data, UTF8Mode encode) const
         }
         case UTF8Mode::None:
         default:
-            raw = str.toLatin1();
+            raw = encodeCp1252(str);
             break;
         }
 

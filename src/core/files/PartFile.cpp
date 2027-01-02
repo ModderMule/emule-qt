@@ -285,6 +285,10 @@ void PartFile::addGap(uint64 start, uint64 end)
     if (end >= fs)
         end = fs - 1;
 
+    // Bytes taken back, maybe the headers it was found by
+    m_moov = {Mp4MoovSpot::State::NeedBytes, 0, 0};
+    ++m_moovEpoch;
+
     // Merge overlapping/adjacent gaps
     auto it = m_gapList.begin();
     while (it != m_gapList.end()) {
@@ -1178,6 +1182,8 @@ bool PartFile::getNextRequestedBlock(UpDownClient* sender,
     // with few sources nearly every part is very rare, so MFC's option did nothing
     // (issue #34)
     const bool isPreviewEnable = previewPartsFirst();
+    if (isPreviewEnable)
+        locateMoov();
     auto isPreviewPart = [&](uint32 p) { return isPreviewEnable && isPreviewPartNumber(p); };
 
     // Continue the previous chunk; MFC does so only for eMule >= 0.43.1
@@ -1404,9 +1410,10 @@ uint64 PartFile::getNextHttpRange(UpDownClient* sender, uint64 maxBytes,
     if (const std::optional<uint64> focus = streamFocus())
         picked = firstFreeIn(*focus, std::min(*focus + m_streamFocusLength, fs) - 1);
     if (!picked && previewPartsFirst()) {
+        locateMoov();
         const uint32 pc = partCount();
-        for (const uint32 p : {0u, pc - 2u, pc - 1u}) {
-            if (p >= pc || !isPreviewPartNumber(p))
+        for (uint32 p = 0; p < pc; ++p) {
+            if (!isPreviewPartNumber(p))
                 continue;
             const uint64 partEnd = std::min(static_cast<uint64>(p) * PARTSIZE + PARTSIZE, fs) - 1;
             if (firstFreeIn(static_cast<uint64>(p) * PARTSIZE, partEnd)) {
@@ -5601,8 +5608,58 @@ bool PartFile::previewPartsFirst() const
         && static_cast<uint64>(fileSize()) > 2 * PARTSIZE && previewNeedsLastPart();
 }
 
+void PartFile::locateMoov()
+{
+    constexpr uint64 kHeader = 16;   // what findMp4Moov() reads per box
+    const uint64 at = static_cast<uint64>(m_moov.offset);
+    if (m_moov.state != Mp4MoovSpot::State::NeedBytes || m_moovReadBusy || !m_moovRetry.hasExpired()
+        || !isCompleteBDSafe(at, at + kHeader - 1))
+        return;
+
+    // What is not on disk: read as "not there yet", never as a hole's zeroes
+    std::vector<std::pair<uint64, uint64>> missing;
+    for (const auto& gap : m_gapList)
+        missing.emplace_back(gap.start, gap.end);
+    for (const auto* list : {&m_bufferedData, &m_flushingData})
+        for (const auto& bd : *list)
+            missing.emplace_back(bd.start, bd.end);
+
+    m_moovReadBusy = true;
+    QPointer<const PartFileNotifier> alive(&m_partNotifier);
+    QThreadPool::globalInstance()->start([this, alive, missing = std::move(missing), path = partFilePath(),
+                                          size = static_cast<qint64>(fileSize()), epoch = m_moovEpoch] {
+        QFile file(path);
+        const bool open = file.open(QIODevice::ReadOnly);
+        const Mp4MoovSpot spot = findMp4Moov([&](qint64 offset, qint64 length) -> QByteArray {
+            const auto from = static_cast<uint64>(offset);
+            const uint64 to = from + static_cast<uint64>(length) - 1;
+            const bool held = std::ranges::none_of(missing, [&](const auto& m) { return m.first <= to && m.second >= from; });
+            return open && held && file.seek(offset) ? file.read(length) : QByteArray();
+        }, size);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [this, alive, spot, epoch] {
+            if (!alive)
+                return;
+            m_moovReadBusy = false;
+            if (epoch != m_moovEpoch)
+                return;
+            if (spot.state == Mp4MoovSpot::State::NeedBytes && spot.offset <= m_moov.offset) {
+                m_moovRetry.setRemainingTime(5000);   // unreadable now (moved, disk gone)
+                return;
+            }
+            m_moov = spot;
+        });
+    });
+}
+
 bool PartFile::isPreviewPartNumber(uint32 part) const
 {
+    // An mp4's index may start well before the last part (#385)
+    if (m_moov.state != Mp4MoovSpot::State::Unusable && m_moov.offset > 0) {
+        const auto from = static_cast<uint64>(m_moov.offset);
+        const uint64 length = m_moov.state == Mp4MoovSpot::State::Found ? static_cast<uint64>(m_moov.size) : 16;
+        if (part >= from / PARTSIZE && part <= (from + length - 1) / PARTSIZE)
+            return true;
+    }
     // First + last; a tiny last part pulls in the one before
     const uint64 fs = static_cast<uint64>(fileSize());
     const uint32 pc = partCount();

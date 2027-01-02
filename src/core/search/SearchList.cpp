@@ -407,6 +407,7 @@ uint32 SearchList::processClientSharedFiles(UpDownClient& sender, const uint8* p
     const uint32 serverIP = sender.serverAddress().toNetworkUint32();
 
     SafeMemFile data(packet, size);
+    data.setGuessUtf8(true);   // some clients send UTF-8 without announcing it
     try {
         for (uint32 results = size >= 4 ? data.readUInt32() : 0; results > 0; --results) {
             auto* file = new SearchFile(data, sender.unicodeSupport(), serverIP,
@@ -708,8 +709,11 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         }
         if (bestChild) {
             parent->setFileSize(bestChild->fileSize());
-            if (parent->fileName() != bestChild->fileName())
+            if (parent->fileName() != bestChild->fileName()) {
                 parent->setFileName(bestChild->fileName());
+                // the spam filter compares this one
+                parent->setNameWithoutKeywords(bestChild->nameWithoutKeywords());
+            }
             parent->setFileType(bestChild->fileType());
             parent->setSourceCount(allSources);
             parent->setCompleteSourceCount(allComplete);

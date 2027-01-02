@@ -450,6 +450,9 @@
     <ClCompile Include="media\ContainerSniffer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="media\Mp4Moov.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\MassRename.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1413,6 +1416,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="media\ContainerSniffer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="media\Mp4Moov.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\MassRename.h">

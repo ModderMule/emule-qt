@@ -530,8 +530,7 @@ void tst_ClientList::buddyPing_firstDueAfterOneInterval()
     QVERIFY(client.sendBuddyPingPong());
 
     // Above the receivers' 3-min limit, under a 5-min NAT timeout
-    static_assert(UpDownClient::kBuddyPingIntervalMs > MIN2MS(3));
-    static_assert(UpDownClient::kBuddyPingIntervalMs < MIN2MS(5));
+    static_assert(Preferences::kDefaultBuddyPingMinutes > 3 && Preferences::kDefaultBuddyPingMinutes < 5);
 }
 
 // Not MFC: a ping or pong pushing our schedule no longer blocks the peer's next ping. MFC

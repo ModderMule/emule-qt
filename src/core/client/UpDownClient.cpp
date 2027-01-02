@@ -5113,7 +5113,7 @@ void UpDownClient::processBuddyClaim(const uint8* data, uint32 size)
 // ===========================================================================
 // Buddy ping/pong scheduling — MFC srchybrid/UpdownClient.h:180-182
 //
-// m_lastBuddyPingPongTime holds the *next allowed* time of our own ping (kBuddyPingIntervalMs).
+// m_lastBuddyPingPongTime holds the *next allowed* time of our own ping (buddyPingMinutes).
 // Not MFC: incoming pings have their own field and a plain 3-min flood limit. MFC checks
 // "13 min after the last ping or pong" off the shared field, which answers only every second
 // 10-min ping — too close to a 25-min silence limit (ClientReqSocket::kBuddySilenceLimitMs).
@@ -5138,7 +5138,7 @@ bool UpDownClient::sendBuddyPingPong() const
 
 void UpDownClient::setLastBuddyPingPongTime()
 {
-    m_lastBuddyPingPongTime = getTickCount() + kBuddyPingIntervalMs;
+    m_lastBuddyPingPongTime = getTickCount() + MIN2MS(thePrefs.buddyPingMinutes());
 }
 
 // Not MFC: with several served buddies the relay load is bounded per buddy.

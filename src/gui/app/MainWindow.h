@@ -165,6 +165,9 @@ public:
     /// applyFeatureTabs() plus what else follows a network switch. After Options and
     /// once the core's values arrive.
     void applyFeatureSwitches();
+    /// Toolbar, panels, title and status bar follow the display options. After Options and
+    /// once the core's values arrive.
+    void applyDisplayPrefs();
     /// A torrent or magnet arrived: true while btEnabled, else says so and offers Options
     [[nodiscard]] bool requireBitTorrent();
     /// An NZB (file, URL, drop) arrived: true while usenetEnabled, else says so and offers Options

@@ -1,6 +1,7 @@
 /// @file tst_SearchList.cpp
 /// @brief Tests for search/SearchList — session management, dedup, spam, persistence, signals.
 
+#include "FileNameSamples.h"
 #include "TestHelpers.h"
 #include "CborSerializers.h"
 #include "app/AppContext.h"
@@ -19,6 +20,7 @@
 #include "protocol/Tag.h"
 #include "utils/OtherFunctions.h"
 #include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -155,6 +157,8 @@ private slots:
     void signal_resultUpdated();
     void clientSharedFiles_opensOwnTab();
     void clientSharedFiles_countAtLeastOneSource();
+    void clientSharedFiles_namesWithAndWithoutUnicode();
+    void mergedRow_keywordsFollowTheName();
     void spamRating_offWhenTheFilterIsDisabled();
     void clientSharedFiles_marksWhatThePeerCanPreview();
     void clientSharedFiles_reusesTabThenReopensAfterClose();
@@ -2583,6 +2587,75 @@ void tst_SearchList::clientSharedFiles_countAtLeastOneSource()
     });
     QCOMPARE(rows, 2);
     QCOMPARE(list.foundSources(id), uint32{2});
+}
+
+// An old client may send UTF-8 without saying so, or plain Windows-1252
+void tst_SearchList::clientSharedFiles_namesWithAndWithoutUnicode()
+{
+    const auto listed = [](const QString& name, UTF8Mode mode, bool announced) {
+        SafeMemFile mem;
+        mem.writeUInt32(1);
+        uint8 hash[16];
+        std::memset(hash, 0x5A, 16);
+        mem.write(hash, 16);
+        mem.writeUInt32(0);
+        mem.writeUInt16(0);
+        mem.writeUInt32(2);
+        Tag(FT_FILENAME, name).writeNewEd2kTag(mem, mode);
+        Tag(FT_FILESIZE, uint32{1000}).writeNewEd2kTag(mem);
+        const QByteArray packet = mem.takeBuffer();
+
+        SearchList list;
+        UpDownClient peer;
+        peer.setUserName(QStringLiteral("Old"));
+        peer.setUnicodeSupport(announced);
+        const uint32 id = list.processClientSharedFiles(
+            peer, reinterpret_cast<const uint8*>(packet.constData()),
+            static_cast<uint32>(packet.size()), {});
+        QString shown;
+        list.forEachResult(id, [&shown](const SearchFile* f) { shown = f->fileName(); });
+        return shown;
+    };
+
+    for (const QString& name : eMule::testing::westernFileNames()) {
+        QCOMPARE(listed(name, UTF8Mode::Raw, true), name);
+        QCOMPARE(listed(name, UTF8Mode::Raw, false), name);
+        QCOMPARE(listed(name, UTF8Mode::None, false), name);
+    }
+    for (const QString& name : eMule::testing::unicodeFileNames()) {
+        QCOMPARE(listed(name, UTF8Mode::Raw, true), name);
+        if (looksLikeUtf8(name.toUtf8()))
+            QCOMPARE(listed(name, UTF8Mode::Raw, false), name);
+    }
+}
+
+// The row takes its best child's name; the spam filter must compare that one
+void tst_SearchList::mergedRow_keywordsFollowTheName()
+{
+    SearchList list;
+    SearchParams params;
+    const uint32 id = list.newSearch({}, params);
+    const auto answer = [&list](const QString& name, uint32 sources) {
+        const QByteArray packet = buildTCPSearchPacket(1, nullptr, name, 1000, sources);
+        (void)list.processSearchAnswer(reinterpret_cast<const uint8*>(packet.constData()),
+                                       static_cast<uint32>(packet.size()), true,
+                                       Endpoint::fromHostOrder(0x0A000001, 4661));
+    };
+    answer(QStringLiteral("Erster Name"), 3);
+    answer(QStringLiteral("Größerer 한국 Name"), 50);
+
+    int rows = 0;
+    list.forEachResult(id, [&rows](const SearchFile* f) {
+        if (f->listParent())
+            return;
+        ++rows;
+        QCOMPARE(f->fileName(), QStringLiteral("Größerer 한국 Name_0.mp3"));
+        QCOMPARE(f->nameWithoutKeywords(), QStringLiteral("größerer 한국 name 0"));
+        QCOMPARE(f->listChildCount(), uint32{2});
+        for (const SearchFile* child : f->listChildren())
+            QVERIFY(!child->nameWithoutKeywords().isEmpty());
+    });
+    QCOMPARE(rows, 1);
 }
 
 // MFC SearchList.cpp:869, :702 — with the filter off nothing is rated or capped.

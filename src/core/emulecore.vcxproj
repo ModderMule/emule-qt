@@ -240,6 +240,7 @@
     <ClCompile Include="media\FfmpegLog.cpp" />
     <ClCompile Include="media\FrameGrabThread.cpp" />
     <ClCompile Include="media\ContainerSniffer.cpp" />
+    <ClCompile Include="media\Mp4Moov.cpp" />
     <ClCompile Include="media\PreviewGapFiller.cpp" />
     <ClCompile Include="friends\Friend.cpp" />
     <ClCompile Include="friends\FriendList.cpp" />
@@ -689,6 +690,7 @@
     <ClInclude Include="media\MediaFilter.h" />
     <ClInclude Include="media\MediaInfo.h" />
     <ClInclude Include="media\ContainerSniffer.h" />
+    <ClInclude Include="media\Mp4Moov.h" />
     <ClInclude Include="media\PreviewGapFiller.h" />
     <ClInclude Include="utils\MassRename.h" />
     <ClInclude Include="utils\BlockRuns.h" />

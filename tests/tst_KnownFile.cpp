@@ -2,6 +2,7 @@
 /// @brief Tests for files/KnownFile — part counts, priority, serialization,
 ///        purge, upload client tracking, auto-priority, metadata, signals.
 
+#include "FileNameSamples.h"
 #include "TestHelpers.h"
 #include "TestFixtures.h"
 #include "client/ClientList.h"
@@ -166,6 +167,7 @@ private slots:
     void load_flagsAreTheMetaDataVersion();
     void saveLoad_keepsAutoPriorityAndMediaTags();
     void loadWriteRoundTrip();
+    void fileNames_areKeptInKnownMet();
     void shouldPartiallyPurgeFile();
     void publishTimes();
     void statisticFile_embedded();
@@ -427,6 +429,28 @@ void tst_KnownFile::saveLoad_keepsAutoPriorityAndMediaTags()
     QCOMPARE(bareLoaded.metaDataVer(), uint32{0});
     QCOMPARE(bareLoaded.upPriority(), kPrLow);
     QVERIFY(!bareLoaded.isAutoUpPriority());
+}
+
+// A changed letter and the file no longer matches the disk: hashed again at every start
+void tst_KnownFile::fileNames_areKeptInKnownMet()
+{
+    for (const QString& name : eMule::testing::westernFileNames() + eMule::testing::unicodeFileNames()) {
+        KnownFile original;
+        uint8 hash[16];
+        std::memset(hash, 0xAB, 16);
+        original.setFileHash(hash);
+        original.setFileSize(500);
+        original.setFileName(name);
+        const QString before = original.fileName();
+
+        SafeMemFile mem;
+        QVERIFY(original.writeToFile(mem));
+        mem.seek(0, 0);
+        KnownFile loaded;
+        QVERIFY(loaded.loadFromFile(mem));
+        QCOMPARE(loaded.fileName(), before);
+        QCOMPARE(loaded.fileName(), name);
+    }
 }
 
 void tst_KnownFile::loadWriteRoundTrip()

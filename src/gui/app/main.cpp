@@ -1554,10 +1554,8 @@ int main(int argc, char* argv[])
                 mainWindow.searchPanel()->setTorrentSearchVisible(eMule::thePrefs.btEnabled());
                 // Torrents / Hoster tabs follow btEnabled / hosterDownloadsOn
                 mainWindow.applyFeatureTabs();
-                // The lists were built on the local prefs file's showExtControls
-                mainWindow.sharedFilesPanel()->applyDisplayOptions();
-                mainWindow.transferPanel()->applyExtColumns();
-                mainWindow.searchPanel()->applyDisplayOptions();
+                // The window was built on the local prefs file's display options
+                mainWindow.applyDisplayPrefs();
 
                 // Automatic version check: one now if the interval has elapsed, then
                 // hourly. Only once the daemon's prefs are here: versionCheckEnabled off
@@ -2219,15 +2217,8 @@ int main(int argc, char* argv[])
     // A core picked in this GUI leaves the file alone: it is the local core's profile.
     if (isRemote && !savedRemote && eMule::CoreAttachment::instance().isRemote()) {
         eMule::thePrefs.save();
-    } else if (savedRemote && !eMule::AppConfig::coreRunningFor(configDir)) {
-        // Only what the next GUI start reads before it connects
-        eMule::Preferences own;
-        if (own.load(prefsPath)) {
-            own.setStartMinimized(eMule::thePrefs.startMinimized());
-            own.setShowSplashScreen(eMule::thePrefs.showSplashScreen());
-            own.setLogFont(eMule::thePrefs.logFont());
-            own.save();
-        }
+    } else if (savedRemote) {
+        eMule::CoreAttachment::saveGuiOwnPrefs();   // only this machine's settings
     }
 
     // uistate.yml, StoredSearches.json: queued, on disk before the process goes

@@ -6,10 +6,10 @@
 ///        offset and size. Lets a preview fetch a few articles spread over the
 ///        whole runtime instead of the head only. Pure, for tests.
 
+#include "media/Mp4Moov.h"
+
 #include <QByteArray>
 #include <QList>
-
-#include <functional>
 
 namespace eMule::usenet {
 
@@ -19,19 +19,8 @@ struct Mp4Keyframe {
     qint64 size = 0;
 };
 
-/// Where the top-level moov box sits.
-struct Mp4MoovSpot {
-    enum class State { Found, NeedBytes, Unusable };
-    State state = State::Unusable;
-    qint64 offset = -1;   ///< Found: moov's offset; NeedBytes: read 16 bytes here first
-    qint64 size = 0;
-};
-
-/// Walk the top-level boxes. @p read(offset, length) gives the bytes at
-/// @p offset, or empty when they did not arrive. Fragmented files (moof) and
-/// anything not ftyp-led are Unusable.
-[[nodiscard]] Mp4MoovSpot findMp4Moov(const std::function<QByteArray(qint64, qint64)>& read,
-                                      qint64 fileSize);
+using eMule::findMp4Moov;
+using eMule::Mp4MoovSpot;
 
 /// Sync samples of the first video track in @p moov (the whole box, header
 /// included), in time order. Empty when it cannot be read.

@@ -470,6 +470,13 @@ public:
     /// The limit in effect: maxServedBuddies() or its auto value, capped at a tenth of
     /// maxConnections() (min 1), as each served buddy holds a connection.
     [[nodiscard]] uint16 servedBuddyLimit() const;
+    /// YAML only: minutes between our keep-alive pings to our Kad buddy (#388). MFC: 10. 4 stays
+    /// under a 5-min idle TCP timeout of a NAT or VPN gateway and above the 3 min between two
+    /// pings a receiver answers.
+    static constexpr uint16 kDefaultBuddyPingMinutes = 4;
+    static constexpr uint16 kMaxBuddyPingMinutes = 10;
+    [[nodiscard]] uint16 buddyPingMinutes() const;
+    void setBuddyPingMinutes(uint16 val);
 
     /// One IPv4 or IPv6 literal every P2P socket binds to; empty = any. See BindAddress.h.
     [[nodiscard]] QString bindAddress() const;

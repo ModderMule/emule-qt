@@ -19,6 +19,14 @@ using UnitLabels = std::array<const char*, 5>;
 
 QString castItoXBytes(double count, int decimals, const UnitLabels& units);
 
+/// Windows-1252 0x80-0x9F; undefined bytes map to themselves
+constexpr std::array<char16_t, 32> kCp1252High = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+    0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
+};
+
 } // namespace
 
 QString fromStdString(std::string_view sv)
@@ -30,6 +38,51 @@ std::string toStdString(QStringView qsv)
 {
     const QByteArray utf8 = qsv.toUtf8();
     return std::string(utf8.constData(), static_cast<std::size_t>(utf8.size()));
+}
+
+QString decodeCp1252(QByteArrayView raw)
+{
+    QString text = QString::fromLatin1(raw);
+    for (QChar& ch : text) {
+        if (ch.unicode() >= 0x80 && ch.unicode() <= 0x9F)
+            ch = QChar(kCp1252High[ch.unicode() - 0x80]);
+    }
+    return text;
+}
+
+QByteArray encodeCp1252(QStringView text)
+{
+    QByteArray raw(text.size(), '?');
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const char16_t unit = text[i].unicode();
+        if (unit <= 0xFF) {
+            raw[i] = static_cast<char>(unit);
+        } else if (const auto it = std::ranges::find(kCp1252High, unit); it != kCp1252High.end()) {
+            raw[i] = static_cast<char>(0x80 + (it - kCp1252High.begin()));
+        }
+    }
+    return raw;
+}
+
+bool looksLikeUtf8(QByteArrayView raw)
+{
+    if (!raw.isValidUtf8())
+        return false;
+    bool afterPair = false;
+    for (qsizetype i = 0; i < raw.size();) {
+        const auto lead = static_cast<uint8>(raw[i]);
+        if (lead < 0x80) {
+            afterPair = false;
+            ++i;
+            continue;
+        }
+        // Three or more bytes, accented Latin (U+0080-U+017F), or two letters in a row
+        if (lead >= 0xE0 || lead <= 0xC5 || afterPair)
+            return true;
+        afterPair = true;
+        i += 2;
+    }
+    return false;
 }
 
 QString utf8Tail(const QString& text, qsizetype maxBytes)

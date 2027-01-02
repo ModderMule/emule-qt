@@ -36,6 +36,11 @@ public:
     /// A local one there stays: it is the core's own.
     static void forgetRemoteInPrefs(const QString& prefsPath, const QString& host, uint16_t port);
 
+    /// Store the settings of this machine (tray, start, icons, player, sounds) in the local
+    /// preferences file when no core writes it: a remote or Docker core keeps its own file
+    /// and GetPreferences does not return them.
+    static void saveGuiOwnPrefs();
+
     /// Where the core is. @p remote = another machine.
     void setTarget(const QString& host, uint16_t port, bool remote);
     /// This GUI started the core (shown in the location text)

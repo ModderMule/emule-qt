@@ -10,6 +10,7 @@
 ///   formatByteSize / formatByteRate — replace CastItoXBytes
 ///   formatDuration   — replaces CastSecondsToHM
 
+#include <QByteArrayView>
 #include <QString>
 #include <QStringView>
 
@@ -32,6 +33,18 @@ namespace eMule {
 
 /// Convert a QStringView to a UTF-8 std::string.
 [[nodiscard]] std::string toStdString(QStringView qsv);
+
+/// Windows-1252 bytes to text: Latin-1 plus the quotes, dashes, € and ™ at 0x80-0x9F.
+/// The five undefined bytes stay C1 controls (as Windows does), so every byte survives
+/// decodeCp1252() + encodeCp1252().
+[[nodiscard]] QString decodeCp1252(QByteArrayView raw);
+
+/// Inverse of decodeCp1252(); '?' for what Windows-1252 lacks.
+[[nodiscard]] QByteArray encodeCp1252(QStringView text);
+
+/// For bytes of a peer that never announced UTF-8: valid UTF-8, and unlikely to be
+/// Windows-1252. One lone pair such as "É’" or "ß–" is valid UTF-8 by accident.
+[[nodiscard]] bool looksLikeUtf8(QByteArrayView raw);
 
 /// Convert binary data to a lowercase hex string (e.g. hash display).
 [[nodiscard]] QString toHexString(std::span<const uint8> data);
