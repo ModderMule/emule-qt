@@ -186,6 +186,18 @@ void FolderTreeModel::sharedDirsSent()
     m_unchecked = {};
 }
 
+void FolderTreeModel::sharedDirsNotTaken(const SharedDirsEdit& edit)
+{
+    m_base = edit.base.value_or(QStringList{});
+    // what was clicked since wins
+    for (const QString& dir : edit.recursive)
+        if (m_checked.contains(dir))
+            m_recursive.add(dir);
+    for (const QString& dir : edit.unshared)
+        if (!m_checked.contains(dir))
+            m_unchecked.add(dir);
+}
+
 QStringList FolderTreeModel::checkedPaths() const
 {
     return m_checked.dirs();

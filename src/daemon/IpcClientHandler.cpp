@@ -1465,6 +1465,7 @@ void IpcClientHandler::handleGetConnection(const IpcMessage& msg)
                     && theApp.serverConnect->isLowID());
     info.insert(QStringLiteral("clientID"),   static_cast<qint64>(theApp.ed2kClientID()));
     insertBindState(info);
+    ops::insertListenPorts(info);
 
     if (theApp.serverConnect) {
         const auto* srv = theApp.serverConnect->currentServer();
@@ -2237,7 +2238,7 @@ void IpcClientHandler::handleMigrateEd2kCompat(const IpcMessage& msg)
                 .arg(port).arg(udpFrom).arg(ed3kFrom));
     // no restart of our own: the sockets may wait for one (connected), the GUI offers it
     if (!restart)
-        insertPortResult(plan, outcome);
+        insertApplyResult(plan, outcome);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, plan));
     // the new user hash from the start of every session (server login, Kad, obfuscation keys)
     if (restart)
@@ -3039,7 +3040,7 @@ void IpcClientHandler::handleSetPreferences(const IpcMessage& msg)
     emitPrefOutcome(outcome);
 
     QCborMap result;
-    insertPortResult(result, outcome);
+    insertApplyResult(result, outcome);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, result));
 }
 
@@ -3090,7 +3091,7 @@ void IpcClientHandler::handleReloadPreferences(const IpcMessage& msg)
                 .arg(argStr(path), argStr(changes.size())));
 
     QCborMap result;
-    insertPortResult(result, outcome);
+    insertApplyResult(result, outcome);
     result.insert(QStringLiteral("path"), path);
     result.insert(QStringLiteral("changed"), changedKeys);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, result));
@@ -3286,8 +3287,11 @@ void IpcClientHandler::emitPrefOutcome(const PrefApplyOutcome& outcome)
         emit standbyConfigChanged();
 }
 
-void IpcClientHandler::insertPortResult(QCborMap& map, const PrefApplyOutcome& outcome)
+void IpcClientHandler::insertApplyResult(QCborMap& map, const PrefApplyOutcome& outcome)
 {
+    // Written to disk? Otherwise the change is gone with the core (PrefSaveNotice)
+    map.insert(QStringLiteral("saved"), outcome.saved);
+    map.insert(QStringLiteral("preferencesFile"), thePrefs.filePath());
     // What became of a port change, and where the sockets are now
     map.insert(QStringLiteral("ports"), static_cast<int>(outcome.ports));
     map.insert(QStringLiteral("network"), static_cast<int>(outcome.network));

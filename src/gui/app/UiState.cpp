@@ -18,6 +18,11 @@
 #include <QScreen>
 #include <QSettings>
 #include <QStyle>
+#include <QWindow>
+
+#if QT_CONFIG(xcb)
+#include <QLibrary>
+#endif
 
 #include <yaml-cpp/yaml.h>
 
@@ -28,6 +33,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <tuple>
 
 namespace eMule {
@@ -43,6 +49,121 @@ static bool canPlaceWindows()
 {
     return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
 }
+
+/// Asks the X11 window manager to move the client area to @p pos (_NET_MOVERESIZE_WINDOW).
+/// Not setGeometry(): KWin pushes that back into the screen, as it does on the first show.
+static void requestX11Position(const QWidget* window, const QPoint& pos)
+{
+#if QT_CONFIG(xcb)
+    // libxcb is loaded already (Qt's xcb plugin): resolved here, no build dependency
+    struct Cookie { unsigned int sequence; };
+    struct AtomReply { quint8 type, pad; quint16 sequence; quint32 length; quint32 atom; };
+    struct ScreenIterator { const quint32* data; int rem; int index; };   // a screen starts with its root
+    struct ClientMessage { quint8 type, format; quint16 sequence; quint32 window, atom; quint32 data[5]; };
+    static_assert(sizeof(ClientMessage) == 32);
+
+    const auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    xcb_connection_t* conn = x11 ? x11->connection() : nullptr;
+    QLibrary xcb(QStringLiteral("xcb"), 1);
+    const auto internAtom = reinterpret_cast<Cookie (*)(xcb_connection_t*, quint8, quint16, const char*)>(
+        xcb.resolve("xcb_intern_atom"));
+    const auto atomReply = reinterpret_cast<AtomReply* (*)(xcb_connection_t*, Cookie, void**)>(
+        xcb.resolve("xcb_intern_atom_reply"));
+    const auto getSetup = reinterpret_cast<const void* (*)(xcb_connection_t*)>(xcb.resolve("xcb_get_setup"));
+    const auto screens = reinterpret_cast<ScreenIterator (*)(const void*)>(
+        xcb.resolve("xcb_setup_roots_iterator"));
+    const auto sendEvent = reinterpret_cast<Cookie (*)(xcb_connection_t*, quint8, quint32, quint32, const char*)>(
+        xcb.resolve("xcb_send_event"));
+    const auto flush = reinterpret_cast<int (*)(xcb_connection_t*)>(xcb.resolve("xcb_flush"));
+    if (!conn || !internAtom || !atomReply || !getSetup || !screens || !sendEvent || !flush)
+        return;
+
+    constexpr QByteArrayView kName("_NET_MOVERESIZE_WINDOW");
+    const std::unique_ptr<AtomReply, decltype(&std::free)> atom(
+        atomReply(conn, internAtom(conn, 0, quint16(kName.size()), kName.data()), nullptr), &std::free);
+    const ScreenIterator screen = screens(getSetup(conn));
+    if (!atom || !screen.data)
+        return;
+
+    // Native pixels, scaled around the screen's own origin as Qt does
+    const qreal dpr = window->devicePixelRatio();
+    const QPoint origin = window->screen()->geometry().topLeft();
+    const QPoint native = origin + ((pos - origin) * dpr);
+
+    constexpr quint32 kClientMessage = 33;
+    constexpr quint32 kStaticGravity = 10;                       // x, y = client area, not the frame
+    constexpr quint32 kHasXY = (1u << 8) | (1u << 9);
+    constexpr quint32 kFromApplication = 1u << 12;
+    constexpr quint32 kSubstructureMask = (1u << 19) | (1u << 20);   // notify, redirect
+    const ClientMessage msg{kClientMessage, 32, 0, quint32(window->winId()), atom->atom,
+                            {kStaticGravity | kHasXY | kFromApplication,
+                             quint32(native.x()), quint32(native.y()), 0, 0}};
+    sendEvent(conn, 0, *screen.data, kSubstructureMask, reinterpret_cast<const char*>(&msg));
+    flush(conn);
+#else
+    Q_UNUSED(window)
+    Q_UNUSED(pos)
+#endif
+}
+
+/// X11: window managers push a window that opens partly off screen fully into it. Asks for
+/// the saved place again after the first real show (#339). Works on KWin, Xfwm4 and Openbox;
+/// Mutter and Metacity refuse any program's request, only the user can move it there.
+class PlacementRestorer : public QObject {
+public:
+    PlacementRestorer(QMainWindow* window, const QRect& rect, const QList<int>& layout)
+        : QObject(window), m_window(window), m_rect(rect), m_layout(layout)
+    {
+        window->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject* obj, QEvent* event) override
+    {
+        if (obj == m_window) {
+            if (event->type() == QEvent::Show && m_window->windowHandle())
+                m_window->windowHandle()->installEventFilter(this);   // no native window before
+            else if (event->type() == QEvent::Move && m_opened)
+                putBackLater();
+        } else if (event->type() == QEvent::Expose && !m_opened
+                   && m_window->windowHandle()->isExposed() && !m_window->isMinimized()) {
+            // KWin: the push is reported only after the expose, so watch for it
+            m_opened = true;
+            putBackLater();
+            QTimer::singleShot(kSettleMs, this, &QObject::deleteLater);
+        }
+        return false;
+    }
+
+private:
+    static constexpr int kSettleMs = 700;
+    static constexpr int kMaxTries = 3;   // no endless fight with a window manager that insists
+
+    void putBackLater()
+    {
+        // Queued: not from inside the event that reports the move
+        QTimer::singleShot(0, this, [this] { putBack(); });
+    }
+
+    void putBack()
+    {
+        // Maximized or other screens by now: the window manager's place stays
+        if (m_tries >= kMaxTries || m_window->geometry().topLeft() == m_rect.topLeft()
+            || m_window->isMaximized() || m_window->isFullScreen() || m_window->isMinimized()
+            || UiState::screenLayout() != m_layout)
+            return;
+        ++m_tries;
+        requestX11Position(m_window, m_rect.topLeft());
+    }
+
+    QMainWindow* m_window;
+    QRect m_rect;
+    QList<int> m_layout;
+    int m_tries = 0;
+    bool m_opened = false;
+};
+
+/// By UiState::PortNetwork
+static constexpr const char* kSeenPortsKeys[] = {"ed2kPortsSeen", "ed3kPortSeen"};
 
 static QList<int> readIntList(const YAML::Node& node, const char* key)
 {
@@ -217,6 +338,15 @@ void UiState::load(const QString& configDir)
         m_dateFormat = std::clamp(root["dateFormat"].as<int>(m_dateFormat), 0, 2);
         m_startCount = root["startCount"].as<int>(m_startCount);
         m_lowIdHintDisabled = root["lowIdHintDisabled"].as<bool>(m_lowIdHintDisabled);
+        m_lowIdHintResets = root["lowIdHintResets"].as<int>(m_lowIdHintResets);
+        for (size_t i = 0; i < m_seenPorts.size(); ++i) {
+            const auto node = root[kSeenPortsKeys[i]];
+            if (!node || !node.IsMap())
+                continue;
+            m_seenPorts[i] = {QString::fromStdString(node["core"].as<std::string>(std::string{})),
+                              node["tcp"].as<int>(0), node["udp"].as<int>(0),
+                              node["open"].as<bool>(false), node["moved"].as<bool>(false)};
+        }
         m_showCountryFlags = root["showCountryFlags"].as<bool>(m_showCountryFlags);
         m_systemFileIcons = root["systemFileIcons"].as<bool>(m_systemFileIcons);
         m_showTaskbarProgress = root["showTaskbarProgress"].as<bool>(m_showTaskbarProgress);
@@ -418,6 +548,20 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "dateFormat" << YAML::Value << m_dateFormat;
     out << YAML::Key << "startCount" << YAML::Value << m_startCount;
     out << YAML::Key << "lowIdHintDisabled" << YAML::Value << lowIdHintDisabled();
+    if (m_lowIdHintResets > 0)
+        out << YAML::Key << "lowIdHintResets" << YAML::Value << m_lowIdHintResets;
+    for (size_t i = 0; i < m_seenPorts.size(); ++i) {
+        const SeenPorts& seen = m_seenPorts[i];
+        if (seen == SeenPorts{})
+            continue;
+        out << YAML::Key << kSeenPortsKeys[i] << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "core" << YAML::Value << YAML::DoubleQuoted << seen.core.toStdString();
+        out << YAML::Key << "tcp" << YAML::Value << seen.tcp;
+        out << YAML::Key << "udp" << YAML::Value << seen.udp;
+        out << YAML::Key << "open" << YAML::Value << seen.open;
+        out << YAML::Key << "moved" << YAML::Value << seen.moved;
+        out << YAML::EndMap;
+    }
     out << YAML::Key << "showCountryFlags" << YAML::Value << m_showCountryFlags;
     out << YAML::Key << "systemFileIcons" << YAML::Value << m_systemFileIcons;
     out << YAML::Key << "showTaskbarProgress" << YAML::Value << m_showTaskbarProgress;
@@ -593,9 +737,16 @@ void UiState::save(const QString& configDir)
     // file is looked at by the writer. was: read here, behind a write of it in progress
     BackgroundFileWriter::instance().writeProduced(
         path,
-        [path, bytes = std::move(bytes), offOnDisk = m_lowIdHintOffOnDisk] {
+        [path, bytes = std::move(bytes), offOnDisk = m_lowIdHintOffOnDisk, resets = m_lowIdHintResets] {
             QFile file(path);
-            if (!file.open(QIODevice::ReadOnly) || !file.readAll().contains("lowIdHintDisabled: true"))
+            if (!file.open(QIODevice::ReadOnly))
+                return bytes;
+            const QByteArray onDisk = file.readAll();
+            // a tick from before the last reset is undone, not another window's
+            const bool sameRound = resets == 0
+                ? !onDisk.contains("lowIdHintResets: ")
+                : onDisk.contains(QByteArray("lowIdHintResets: " + QByteArray::number(resets) + '\n'));
+            if (!sameRound || !onDisk.contains("lowIdHintDisabled: true"))
                 return bytes;
             *offOnDisk = true;
             QByteArray kept = bytes;
@@ -603,6 +754,47 @@ void UiState::save(const QString& configDir)
             return kept;
         },
         std::move(writeFn));
+}
+
+// ---------------------------------------------------------------------------
+// Ports seen, for the Low ID hint
+// ---------------------------------------------------------------------------
+
+bool UiState::notePorts(PortNetwork network, const QString& core, int tcp, int udp, bool open)
+{
+    if (tcp == 0 && udp == 0)
+        return false;   // closed or not reported
+    SeenPorts& seen = m_seenPorts[size_t(network)];
+    const SeenPorts before = seen;
+    // 0 = not open (yet): no change of port
+    const auto differs = [](int was, int now) { return was != 0 && now != 0 && was != now; };
+    const bool changed = seen.core == core && (differs(seen.tcp, tcp) || differs(seen.udp, udp));
+    if (seen.core != core)
+        seen = {.core = core};   // another core's ports say nothing about these
+    const bool reset = changed && seen.open;
+    if (changed) {
+        seen.moved = seen.moved || seen.open;
+        seen.open = false;
+    }
+    if (tcp != 0)
+        seen.tcp = tcp;
+    if (udp != 0)
+        seen.udp = udp;
+    if (open) {
+        seen.open = true;
+        seen.moved = false;
+    }
+    if (reset && lowIdHintDisabled()) {
+        m_lowIdHintDisabled = false;
+        // a new one: a write still in progress may set the old one
+        m_lowIdHintOffOnDisk = std::make_shared<std::atomic_bool>(false);
+        ++m_lowIdHintResets;
+    }
+    if (reset)
+        save();
+    else if (seen != before)
+        scheduleSave();
+    return reset;
 }
 
 // ---------------------------------------------------------------------------
@@ -803,9 +995,15 @@ void UiState::bindMainWindow(QMainWindow* window)
         screens.append(screen->availableGeometry());
     const int titleBar = window->style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, window);
     // setGeometry, not move(): the frame size is unknown before the first show
-    if (const auto rect = restoredWindowRect({*m_windowPos, window->size()}, m_windowScreens,
-                                             screenLayout(), screens, titleBar))
-        window->setGeometry(*rect);
+    const QRect saved(*m_windowPos, window->size());
+    const QList<int> layout = screenLayout();
+    const auto rect = restoredWindowRect(saved, m_windowScreens, layout, screens, titleBar);
+    if (!rect)
+        return;
+    window->setGeometry(*rect);
+    if (*rect == saved && m_windowScreens == layout
+        && QGuiApplication::platformName() == QLatin1String("xcb"))
+        m_placement = new PlacementRestorer(window, saved, layout);
 }
 
 void UiState::captureMainWindow(QMainWindow* window)
@@ -818,8 +1016,9 @@ void UiState::captureMainWindow(QMainWindow* window)
     }
     // When maximized, keep the last saved normal size so it restores correctly.
 
-    // Never shown (started in the tray): not placed yet, keep what was saved
-    if (!canPlaceWindows() || window->testAttribute(Qt::WA_PendingMoveEvent))
+    // Never shown (started in the tray or minimized): not placed yet, keep what was saved
+    if (!canPlaceWindows() || window->testAttribute(Qt::WA_PendingMoveEvent)
+        || m_placement)
         return;
     if (normal) {
         m_windowPos = window->geometry().topLeft();

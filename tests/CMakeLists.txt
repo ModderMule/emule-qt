@@ -912,10 +912,17 @@ emule_add_test(tst_QueuePositions FOLDER "Transfer")
 # emule-qt.org port test API (BitTorrent, ed3k): URL, reply, ed3k merge. No network.
 emule_add_test(tst_PortTestApi FOLDER "Net")
 
-# Port test message: peer proof vs a lost website packet (#216). PortTest.h is header-only.
+# Port test result: peer proof vs a lost website packet (#216), summary over all networks (#377).
 emule_add_test(tst_PortTestReport FOLDER "Gui"
-    SOURCES tst_PortTestReport.cpp)
+    SOURCES tst_PortTestReport.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/app/SkinIcons.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/ContentScrollArea.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PortTestDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/DialogSizing.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc")
 target_include_directories(tst_PortTestReport PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs"
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_SOURCE_DIR}/src/ipc"
     "${CMAKE_SOURCE_DIR}/src/core")
@@ -1780,6 +1787,7 @@ emule_add_test(tst_OptionsDialogSizing FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/app/Ed3kLinkActions.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FirstStartWizard.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PortTestDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/panels/StatisticsPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/AccordionSidebar.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/BarShader.cpp"
@@ -2074,6 +2082,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FirstStartWizard.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PortTestDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/MetaAccountDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/SpinBoxWidth.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/OptionsDialog.cpp"

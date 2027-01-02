@@ -61,8 +61,8 @@ public:
     [[nodiscard]] bool checkTimeOut();
 
     /// Not MFC: a buddy that answers pings is dropped after this long with nothing received.
-    /// Our own 10-min pings reset the idle timer, so they cannot prove the far side is alive.
-    /// 25 min fits stock peers, which answer only every second ping (~20 min).
+    /// Our own pings reset the idle timer, so they cannot prove the far side is alive.
+    /// 25 min fits stock peers, which answer only some of our pings (every 16 min).
     static constexpr uint32 kBuddySilenceLimitMs = 25 * 60 * 1000;
 
     /// Milliseconds since the last packet arrived on this socket.

@@ -4,13 +4,15 @@
 /// @brief The connection test of the Connection page and the first-start wizard —
 ///        MFC TriggerPortTest (srchybrid/OtherFunctions.cpp:3105). Header-only.
 ///        Also the eD2K, BitTorrent and ed3k tests (NetworkTest::run): the daemon calls the
-///        emule-qt.org API (TestPorts) and the answer is shown in a message box. eD2K falls
-///        back to the browser page when the core or the website cannot run it.
+///        emule-qt.org API (TestPorts), from an Options page for every enabled network at
+///        once, and PortTestDialog shows the answers. eD2K falls back to the browser page
+///        when the core or the website cannot run it.
 
 #include "app/AppConfig.h"
 #include "app/IpcClient.h"
-#include "dialogs/VpnPromo.h"
+#include "dialogs/PortTestDialog.h"
 #include "net/PortTestApi.h"
+#include "prefs/Preferences.h"
 
 #include "IpcMessage.h"
 
@@ -18,16 +20,17 @@
 #include <QCborMap>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QList>
 #include <QMessageBox>
 #include <QObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QStringList>
-#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 
 #include <functional>
+#include <memory>
 
 namespace eMule::PortTest {
 
@@ -79,6 +82,36 @@ enum class Network : int {
     BitTorrent = 1,
     Ed3k = 2,
     Ed2k = 3,
+};
+
+/// The networks of one test run: @p first (the page's own, on or off), then the enabled others.
+[[nodiscard]] inline QList<Network> networksToTest(Network first, bool ed2k, bool ed3k, bool bitTorrent)
+{
+    QList<Network> out{first};
+    if (ed2k && first != Network::Ed2k)
+        out << Network::Ed2k;
+    if (ed3k && first != Network::Ed3k)
+        out << Network::Ed3k;
+    if (bitTorrent && first != Network::BitTorrent)
+        out << Network::BitTorrent;
+    return out;
+}
+
+/// What a test says about the ports of a network, over every port and address family.
+enum class Verdict : int {
+    Reachable,      ///< every port that could be tested
+    Partly,
+    NotReachable,
+    NotTested,      ///< says nothing about the ports (rate limit, no answer, not running)
+};
+
+/// One network's TestPorts reply.
+struct Answer {
+    Network network = Network::Ed2k;
+    bool ok = false;
+    QCborMap result;      ///< not ok: only `listeners` / `configuredPort` / `mapped`
+    int failure = 0;      ///< PortTestApi::Failure when not ok
+    QString detail;
 };
 
 /// The eD2K, BitTorrent and ed3k tests. A class only for tr() (context "PortTest").
@@ -164,6 +197,152 @@ public:
         return udp && tcp;
     }
 
+    /// The ports of a result by outcome, as "TCP (IPv4)".
+    struct Ports {
+        QStringList open, failed, untested;
+
+        [[nodiscard]] Verdict verdict() const
+        {
+            if (!failed.isEmpty())
+                return open.isEmpty() ? Verdict::NotReachable : Verdict::Partly;
+            return open.isEmpty() ? Verdict::NotTested : Verdict::Reachable;
+        }
+    };
+
+    [[nodiscard]] static Ports portsOf(const QCborMap& result)
+    {
+        const bool udpOnly = static_cast<Network>(result.value(QStringLiteral("network")).toInteger()) == Network::Ed3k;
+        Ports out;
+        for (const QCborValue& v : result.value(QStringLiteral("targets")).toArray()) {
+            const QCborMap t = v.toMap();
+            for (const QString& port : {QStringLiteral("tcp"), QStringLiteral("udp")}) {
+                if (!t.contains(port) || (udpOnly && port == QLatin1String("tcp")))
+                    continue;
+                const QString label = QStringLiteral("%1 (%2)").arg(port.toUpper(), familyName(t));
+                if (portOpen(t, port))
+                    out.open << label;
+                else if (saysNothing(t.value(port).toMap().value(QStringLiteral("reason")).toString()))
+                    out.untested << label;
+                else
+                    out.failed << label;
+            }
+        }
+        return out;
+    }
+
+    [[nodiscard]] static Verdict verdictOf(const Answer& answer)
+    {
+        if (answer.ok)
+            return portsOf(answer.result).verdict();
+        const auto failure = static_cast<PortTestApi::Failure>(answer.failure);
+        // runs without an open port: nobody can connect
+        return failure == PortTestApi::Failure::BtNotListening || failure == PortTestApi::Failure::Ed2kNotListening
+                   ? Verdict::NotReachable
+                   : Verdict::NotTested;
+    }
+
+    /// The verdict of one network in a few words, for the summary.
+    [[nodiscard]] static QString summaryText(const Answer& answer)
+    {
+        if (!answer.ok) {
+            switch (static_cast<PortTestApi::Failure>(answer.failure)) {
+            case PortTestApi::Failure::BtNotRunning:
+            case PortTestApi::Failure::Ed3kNotRunning:
+                return tr("Not tested: not running");
+            case PortTestApi::Failure::BtNotListening:
+            case PortTestApi::Failure::Ed2kNotListening:
+                return tr("Not reachable: no open port");
+            default:
+                return tr("Not tested");
+            }
+        }
+        const Ports ports = portsOf(answer.result);
+        const QString separator = QStringLiteral(", ");
+        switch (ports.verdict()) {
+        case Verdict::Reachable:
+            return ports.untested.isEmpty() ? tr("Reachable")
+                                            : tr("Reachable, not tested: %1").arg(ports.untested.join(separator));
+        case Verdict::Partly:
+            return tr("Partly reachable, not reachable: %1").arg(ports.failed.join(separator));
+        case Verdict::NotReachable:
+            return tr("Not reachable");
+        case Verdict::NotTested:
+            break;
+        }
+        return tr("Not tested");
+    }
+
+    /// One sentence over all networks.
+    [[nodiscard]] static QString headline(const QList<Answer>& answers)
+    {
+        bool failed = false;
+        bool untested = false;
+        bool tested = false;
+        for (const Answer& a : answers) {
+            const Verdict v = verdictOf(a);
+            failed = failed || v == Verdict::NotReachable || v == Verdict::Partly;
+            tested = tested || v != Verdict::NotTested;
+            untested = untested || v == Verdict::NotTested || (a.ok && !portsOf(a.result).untested.isEmpty());
+        }
+        if (failed)
+            return tr("Some ports are not reachable from the internet.");
+        if (!tested)
+            return tr("The ports could not be tested.");
+        return untested ? tr("The tested ports are reachable, but not everything could be tested.")
+                        : tr("All ports are reachable from the internet.");
+    }
+
+    /// The ports the core uses: "TCP 5662, UDP 5672"; empty when the test did not run.
+    [[nodiscard]] static QString portsText(const Answer& answer)
+    {
+        QStringList out;
+        if (const qint64 tcp = answer.result.value(QStringLiteral("tcpPort")).toInteger(); tcp != 0)
+            out << QStringLiteral("TCP %1").arg(tcp);
+        if (const qint64 udp = answer.result.value(QStringLiteral("udpPort")).toInteger(); udp != 0)
+            out << QStringLiteral("UDP %1").arg(udp);
+        return out.join(QStringLiteral(", "));
+    }
+
+    /// The ports the router opened on the core's request: "TCP 5662 (IPv4, IPv6), UDP 5672 (IPv4)
+    /// via UPnP"; "40001 -> 5662" where the router chose another one. Empty when there are none.
+    [[nodiscard]] static QString mappedText(const Answer& answer)
+    {
+        QStringList ports, methods;
+        QList<QStringList> families;   // by port
+        for (const QCborValue& v : answer.result.value(QStringLiteral("mapped")).toArray()) {
+            const QCborMap m = v.toMap();
+            const qint64 external = m.value(QStringLiteral("port")).toInteger();
+            const qint64 internal = m.value(QStringLiteral("internalPort")).toInteger();
+            QString port = (m.value(QStringLiteral("tcp")).toBool() ? QStringLiteral("TCP ") : QStringLiteral("UDP "))
+                           + QString::number(external);
+            if (internal != external)
+                port += QStringLiteral(" \u2192 ") + QString::number(internal);
+            qsizetype at = ports.indexOf(port);
+            if (at < 0) {
+                at = ports.size();
+                ports << port;
+                families << QStringList{};
+            }
+            families[at] << familyName(m);
+            if (const QString method = m.value(QStringLiteral("method")).toString(); !methods.contains(method))
+                methods << method;
+        }
+        if (ports.isEmpty())
+            return {};
+        const QString separator = QStringLiteral(", ");
+        for (qsizetype i = 0; i < ports.size(); ++i)
+            ports[i] += QStringLiteral(" (%1)").arg(families.at(i).join(separator));
+        //: %1: ports, %2: UPnP, NAT-PMP or PCP
+        return tr("%1 via %2").arg(ports.join(separator), methods.join(separator));
+    }
+
+    /// Everything known about one network's ports.
+    [[nodiscard]] static QString detailText(const Answer& answer)
+    {
+        return answer.ok ? reportText(answer.result)
+                         : failureText(answer.failure, answer.detail) + listenText(answer.result);
+    }
+
     /// The message of a TestPorts result: the verdict first, then each address family.
     [[nodiscard]] static QString reportText(const QCborMap& result, bool* allReachable = nullptr)
     {
@@ -190,8 +369,7 @@ public:
                          || (network == Network::Ed3k && !proven(t, port)
                              && e.value(QStringLiteral("reason")).toString() == PortTestApi::kReasonFiltered);
             }
-            const QString family = t.value(QStringLiteral("family")).toInteger() == 6 ? QStringLiteral("IPv6") : QStringLiteral("IPv4");
-            QString line = QStringLiteral("%1 (%2)").arg(family, t.value(QStringLiteral("ip")).toString());
+            QString line = QStringLiteral("%1 (%2)").arg(familyName(t), t.value(QStringLiteral("ip")).toString());
             if (network != Network::Ed3k && t.contains(QStringLiteral("tcp")))
                 line += QLatin1Char('\n') + tr("TCP: %1").arg(portText(network, t, QStringLiteral("tcp")));
             if (t.contains(QStringLiteral("udp")))
@@ -203,13 +381,23 @@ public:
         if (allReachable)
             *allReachable = all;
 
+        // a port the server could not test is not a closed one
+        const Ports ports = portsOf(result);
+        QString untestedText;
+        if (ports.verdict() == Verdict::NotTested)
+            untestedText = tr("The ports could not be tested. This does not mean that they are closed.");
+        else if (ports.failed.isEmpty() && !ports.untested.isEmpty())
+            untestedText = tr("The tested ports are reachable, but not everything could be tested.");
+
         QString head;
         if (network == Network::Ed2k) {
             const qint64 tcpPort = result.value(QStringLiteral("tcpPort")).toInteger();
             head = udpPort != 0 ? tr("eD2K TCP port %1, UDP port %2.").arg(tcpPort).arg(udpPort)
                                 : tr("eD2K TCP port %1 (UDP is off).").arg(tcpPort);
             head += QStringLiteral("\n\n");
-            if (all)
+            if (!untestedText.isEmpty())
+                head += untestedText;
+            else if (all)
                 head += tr("The ports are reachable: servers give you a High ID.");
             else if (any)
                 head += tr("The ports are reachable over one address family only.");
@@ -218,7 +406,9 @@ public:
         } else if (network == Network::BitTorrent) {
             head = tr("BitTorrent port %1. TCP and UDP must both be reachable from the internet.").arg(udpPort);
             head += QStringLiteral("\n\n");
-            if (all)
+            if (!untestedText.isEmpty())
+                head += untestedText;
+            else if (all)
                 head += tr("Both TCP and UDP are reachable.");
             else if (any)
                 head += tr("TCP and UDP are both reachable over one address family only.");
@@ -227,7 +417,9 @@ public:
         } else {
             head = tr("ed3k UDP port %1. Only UDP must be reachable: the ed3k node uses no TCP port.").arg(udpPort);
             head += QStringLiteral("\n\n");
-            if (all)
+            if (!untestedText.isEmpty())
+                head += untestedText;
+            else if (all)
                 head += tr("UDP is reachable.");
             else if (any)
                 head += tr("UDP is reachable over one address family only.");
@@ -283,11 +475,15 @@ public:
         return out;
     }
 
-    /// Runs the test of @p network on the daemon and shows the answer. @p button reads
-    /// "Testing..." meanwhile; the port tested is the one the core uses now, not an unsaved one.
+    /// Tool tip line of the Options buttons.
+    [[nodiscard]] static QString othersText() { return tr("The ports of the other enabled networks are tested too."); }
+
+    /// Tests the ports of @p network and, from an Options page, of every other enabled network
+    /// (@p others), and shows one result window. @p button reads "Testing..." meanwhile; the
+    /// ports tested are the ones the core uses now, not unsaved ones.
     /// @p fallback (eD2K: the browser page) runs instead of an error when the core or the
     /// website cannot run the test.
-    static void run(IpcClient* ipc, QWidget* parent, QPushButton* button, Network network,
+    static void run(IpcClient* ipc, QWidget* parent, QPushButton* button, Network network, bool others,
                     std::function<void()> fallback = {})
     {
         if ((!ipc || !ipc->isConnected()) && fallback) {
@@ -298,15 +494,25 @@ public:
             QMessageBox::warning(parent, tr("Test Ports"), tr("Not connected to the core."));
             return;
         }
+
+        struct Run {
+            QList<Answer> answers;
+            qsizetype pending = 0;
+        };
+        auto state = std::make_shared<Run>();
+        const bool ed2k = !thePrefs.disableEd2k() && (thePrefs.networkED2K() || thePrefs.kadEnabled());
+        for (const Network n : networksToTest(network, others && ed2k, others && thePrefs.ed3kEnabled(),
+                                              others && thePrefs.btEnabled()))
+            state->answers << Answer{.network = n, .result = {}, .detail = {}};
+        state->pending = state->answers.size();
+
         const QString label = button ? button->text() : QString();
         if (button) {
             button->setEnabled(false);
             button->setText(tr("Testing..."));
         }
-        Ipc::IpcMessage req(Ipc::IpcMsgType::TestPorts);
-        req.append(static_cast<qint64>(network));
-        ipc->sendRequest(std::move(req), [guard = QPointer<QWidget>(parent), btn = QPointer<QPushButton>(button), label,
-                                          fallback = std::move(fallback)](const Ipc::IpcMessage& resp) {
+        const auto finish = [state, label, fallback = std::move(fallback), guard = QPointer<QWidget>(parent),
+                             btn = QPointer<QPushButton>(button)] {
             if (btn) {
                 btn->setEnabled(true);
                 btn->setText(label);
@@ -314,35 +520,49 @@ public:
             if (!guard)
                 return;
             // an older core (unknown network) or website (no proto=ed2k)
-            const auto code = static_cast<PortTestApi::Failure>(resp.fieldInt(0));
-            if (fallback && resp.type() == Ipc::IpcMsgType::Error
+            const Answer& own = state->answers.constFirst();
+            const auto code = static_cast<PortTestApi::Failure>(own.failure);
+            if (fallback && !own.ok
                 && (code == PortTestApi::Failure::UnknownNetwork || code == PortTestApi::Failure::OldServer)) {
                 fallback();
-                return;
+                state->answers.removeFirst();
             }
-            // not inside the reply: a box runs its own event loop
-            QTimer::singleShot(0, guard, [guard, resp] { showAnswer(guard, resp); });
-        });
+            if (!state->answers.isEmpty())
+                PortTestDialog::present(guard, state->answers);
+        };
+        // at once: one network takes up to ~20 s
+        for (qsizetype i = 0; i < state->answers.size(); ++i) {
+            Ipc::IpcMessage req(Ipc::IpcMsgType::TestPorts);
+            req.append(static_cast<qint64>(state->answers.at(i).network));
+            ipc->sendRequest(std::move(req), [state, i, finish](const Ipc::IpcMessage& resp) {
+                Answer& answer = state->answers[i];
+                answer.ok = resp.type() != Ipc::IpcMsgType::Error && resp.fieldBool(0);
+                if (answer.ok) {
+                    answer.result = resp.fieldMap(1);
+                } else if (resp.type() == Ipc::IpcMsgType::Error) {
+                    answer.failure = int(resp.fieldInt(0));
+                    answer.detail = resp.fieldString(1);
+                    answer.result = resp.fieldMap(2);
+                }
+                if (--state->pending == 0)
+                    finish();
+            });
+        }
     }
 
 private:
-    static void showAnswer(QWidget* parent, const Ipc::IpcMessage& resp)
+    /// A reason that leaves the port's state unknown.
+    [[nodiscard]] static bool saysNothing(const QString& reason)
     {
-        if (resp.type() == Ipc::IpcMsgType::Error) {
-            QMessageBox::warning(parent, tr("Test Ports"), failureText(int(resp.fieldInt(0)), resp.fieldString(1)) + listenText(resp.fieldMap(2)));
-            return;
-        }
-        if (!resp.fieldBool(0)) {
-            QMessageBox::warning(parent, tr("Test Ports"), tr("The core did not run the test."));
-            return;
-        }
-        bool all = false;
-        const QString text = reportText(resp.fieldMap(1), &all);
-        QMessageBox box(all ? QMessageBox::Information : QMessageBox::Warning, tr("Test Ports"), text,
-                        QMessageBox::Ok, parent);
-        // open ports: anonymity only
-        VpnPromo::addTo(box, all ? VpnPromo::Pitch::Anonymity : VpnPromo::Pitch::HighId);
-        box.exec();
+        static const QStringList reasons{
+            QStringLiteral("server_egress_blocked"), QStringLiteral("server_no_ipv6"), QStringLiteral("send_failed"),
+            QStringLiteral("invalid_target"), QStringLiteral("rate_limited"), QStringLiteral("udp_skipped")};
+        return reasons.contains(reason);
+    }
+
+    [[nodiscard]] static QString familyName(const QCborMap& target)
+    {
+        return target.value(QStringLiteral("family")).toInteger() == 6 ? QStringLiteral("IPv6") : QStringLiteral("IPv4");
     }
 
     /// Peers prove @p port ("tcp"/"udp") of @p target open at the tested address.

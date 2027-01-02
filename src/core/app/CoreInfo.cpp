@@ -46,6 +46,12 @@ void insertBindState(QCborMap& info)
     info.insert(QStringLiteral("offlineSince"), theApp.connectionOfflineSince);
 }
 
+void insertListenPorts(QCborMap& info)
+{
+    info.insert(QStringLiteral("listenTcpPort"), static_cast<qint64>(theApp.listeningTcpPort()));
+    info.insert(QStringLiteral("listenUdpPort"), static_cast<qint64>(theApp.listeningUdpPort()));
+}
+
 void insertOwnCountries(QCborMap& info)
 {
     info.insert(QStringLiteral("publicIPCC"),

@@ -811,6 +811,9 @@ void tst_KnownFileList::sameFileDate_rules()
     QVERIFY(!sameFileDate(t, t + 3, true));
     QVERIFY(!sameFileDate(t, t + 1800, true));
     QVERIFY(!sameFileDate(t, t + 7200, true));
+
+    // before 1970, as read back from the 32 bits in known.met
+    QVERIFY(sameFileDate(static_cast<time_t>(static_cast<uint32>(-86400)), time_t{-86400}, false));
 }
 
 void tst_KnownFileList::findKnownFile_toleratesAShiftedDate()

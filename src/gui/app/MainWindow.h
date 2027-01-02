@@ -11,6 +11,7 @@
 #include "app/SkinEngine.h"
 #include "app/ToolbarSkin.h"
 #include "app/ToolbarButtons.h"
+#include "app/UiState.h"
 
 #include "dialogs/AddEd3kFolderDialog.h"
 #include "utils/Ed2kLinkImporter.h"
@@ -236,6 +237,10 @@ public:
     /// Update the Kad status label in the footer.
     void setKadStatus(bool running, bool kadConnected, bool firewalled,
                       bool firewalledVerified = false, bool buddyMissing = false);
+
+    /// The eD2K ports of a server or Kad push (listenTcpPort / listenUdpPort) and whether it
+    /// proves them open: a change of open ports brings the Low ID hint back.
+    void noteEd2kPorts(const QCborMap& info, bool open);
 
     /// The ed3k label next to Kad's (GetEd3kStatus / PushEd3kStatus map). Hidden while
     /// the node does not run: ed3k is opt-in and has no MFC original.
@@ -480,8 +485,12 @@ private:
 
     /// Low ID on eD2K or Kad's check found us firewalled, and Kad did not find us open:
     /// from the third start on, offer help once per session after it held for a while.
+    /// ed3k counts only after its port was changed from an open one.
     [[nodiscard]] bool lowIdHintDue() const;
     [[nodiscard]] bool kadFirewalledVerified() const;
+    /// Remembers the ports; changed from open ones: the hint may show again.
+    void notePorts(UiState::PortNetwork network, int tcp, int udp, bool open);
+    void watchEd3kPort(const QCborMap& status);
     void scheduleLowIdHint();
     void showLowIdHint();
 
@@ -672,6 +681,7 @@ private:
     bool m_ed3kConnected = false;   ///< node has contacts
     bool m_kadFirewalled = false;
     bool m_kadFirewalledVerified = false; ///< TCP check finished, not the startup default
+    int m_ed3kClosedPort = 0;             ///< ed3k's port while its reach test failed, else 0
     bool m_lowIdHintShown = false;   ///< once per session
     QTimer* m_lowIdHintTimer = nullptr;
 

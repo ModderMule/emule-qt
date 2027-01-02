@@ -196,6 +196,9 @@
     <ClCompile Include="dialogs\FitDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\PortTestDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\FileDetailDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -888,6 +891,9 @@
     <ClInclude Include="dialogs\PortTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="dialogs\PrefSaveNotice.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="dialogs\RouterPage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1180,6 +1186,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\FitDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\PortTestDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\FileDetailDialog.h">

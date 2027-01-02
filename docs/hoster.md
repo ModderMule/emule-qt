@@ -207,6 +207,8 @@ claimed only while hoster downloads are on; `FileTypes::dlc`, bit 8 of `appliedF
 - GUI → `OpenHosterContainer` (1109) `[fileName, data, grab]`, at most 4 MiB: the bytes travel, so a
   remote GUI works. The daemon writes `<temp>/ed3k-hoster/containers/<token>-<name>` and asks the
   sidecar's `container` op; the file is deleted after. Needs no ed3k node, only the resolver.
+  Field 3 `add` (the phone app): the links go straight into the downloads, no push, no dialog; the answer
+  comes once the container was read (`{added}` or the error).
 - The sidecar calls JD's container plugin (`org.jdownloader.container.D` for DLC). DLC asks
   `service.jdownloader.org/dlcrypt/service.php` for the key (`srcType=dlc&destType=jdtc6`, as JD
   does; one request per file). The service refuses for a few minutes after many files: code `limit`.

@@ -107,15 +107,22 @@ private:
     // identical, so the shared body below takes this instead of being forked.
     // MFC Indexed.cpp AddSources/AddNotes.
     struct SourcePolicy {
-        // Is `stored` the same publisher as `incoming`? Sources match on
-        // IP + (TCP or UDP) port, notes on IP *or* sourceID. Deduping on
+        // Is `stored` the same publisher as `incoming`? Sources match on IP plus
+        // sourceID or direct TCP endpoint, notes on IP *or* sourceID. Deduping on
         // sourceID alone — which is attacker-chosen — lets one host fill every
         // slot for a file just by rotating it.
         bool (*isSamePublisher)(const Entry& stored, const Entry& incoming);
+        // Different publishers that may be one host posing as several: at most
+        // kMaxLookalikes of them are kept. Null: none.
+        bool (*isLookalike)(const Entry& stored, const Entry& incoming);
         // Is `entry` well-formed enough to store? Sources need a full address
         // and an unexpired lifetime; notes only need an IP and some tags.
         bool (*isPublishable)(const Entry& entry);
     };
+
+    // Sources of one file on one IP that share a TCP or UDP port (#384). MFC keeps one,
+    // which drops clients behind a shared VPN exit or carrier NAT.
+    static constexpr size_t kMaxLookalikes = 4;
 
     static const SourcePolicy kSourcePolicy;
     static const SourcePolicy kNotePolicy;

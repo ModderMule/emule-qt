@@ -1376,6 +1376,15 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             break;
         }
         const QByteArray data = msg.field(1).toByteArray();
+        if (msg.field(3).toBool()) {
+            openContainerAndAdd(data, msg.fieldString(0), [seq, reply](int added, const QString& error) {
+                if (!error.isEmpty())
+                    reply(failure(seq, error));
+                else
+                    reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("added"), added}}));
+            });
+            break;
+        }
         const quint64 token = s_join->openContainer(data, msg.fieldString(0));
         if (token == 0) {
             reply(failure(seq, data.isEmpty() ? QStringLiteral("empty file") : QStringLiteral("cannot open the container")));

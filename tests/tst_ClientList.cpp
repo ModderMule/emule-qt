@@ -92,7 +92,7 @@ private slots:
     void requestBuddy_requireCryptSearchesWithNatTOnly();
     void setBuddy_lossRearmsTheSearchWhileUdpIsUnverified();
     void infoPackets_neverReplaceAConnectedBuddy();
-    void buddyPing_firstDueAfterTenMinutes();
+    void buddyPing_firstDueAfterOneInterval();
     void buddyPing_incomingLimitIndependentOfOwnSchedule();
     void incomingBuddy_pendingClaimsAreBounded();
     void callbackPacket_onlyFromBuddyToAVettedTarget();
@@ -519,14 +519,19 @@ void tst_ClientList::infoPackets_neverReplaceAConnectedBuddy()
     list.setBuddy(nullptr, BuddyStatus::None);
 }
 
-// MFC BaseClient.cpp:166: a new client pings after 10 min. Not MFC: it takes a ping after 3.
-void tst_ClientList::buddyPing_firstDueAfterTenMinutes()
+// As MFC a new client waits one interval. Not MFC: 4 min, not 10 (#388), and it takes a ping
+// after 3.
+void tst_ClientList::buddyPing_firstDueAfterOneInterval()
 {
     UpDownClient client;
     QVERIFY(!client.sendBuddyPingPong());
     QVERIFY(!client.allowIncomingBuddyPingPong());
     client.setNextBuddyPingPongTime(getTickCount());
     QVERIFY(client.sendBuddyPingPong());
+
+    // Above the receivers' 3-min limit, under a 5-min NAT timeout
+    static_assert(UpDownClient::kBuddyPingIntervalMs > MIN2MS(3));
+    static_assert(UpDownClient::kBuddyPingIntervalMs < MIN2MS(5));
 }
 
 // Not MFC: a ping or pong pushing our schedule no longer blocks the peer's next ping. MFC

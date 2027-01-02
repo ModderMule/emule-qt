@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "MockCore.h"
 /// @file tst_SearchHistory.cpp
 /// @brief Search name box history: Del / Ctrl+Del in the drop-down, context menu, Options reset.
 
@@ -25,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QTreeView>
 
 using namespace eMule;
 
@@ -346,6 +348,85 @@ private slots:
                 QTest::qWait(100);
             }
         }
+    }
+
+    /// Open Folder: advanced mode only, for a file we have; grey while its folder is unknown (#376)
+    void openFolderOfOwnFile()
+    {
+        QTemporaryDir dir;
+        const QString configDir = thePrefs.configDir();
+        const bool ext = thePrefs.showExtControls();
+        const auto restore = qScopeGuard([&] {
+            thePrefs.setConfigDir(configDir);
+            thePrefs.setShowExtControls(ext);
+        });
+        thePrefs.setConfigDir(dir.path());
+        thePrefs.setStoreSearches(true);
+        QFile f(dir.filePath(QStringLiteral("StoredSearches.json")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"version":1,"searches":[{"title":"a","method":3,"request":{"expression":"a","method":3},"results":[
+            {"hash":"11111111111111111111111111111111","fileName":"shared.bin","fileSize":1000,"sourceCount":1},
+            {"hash":"22222222222222222222222222222222","fileName":"known.bin","fileSize":1000,"sourceCount":1},
+            {"hash":"33333333333333333333333333333333","fileName":"loading.bin","fileSize":1000,"sourceCount":1},
+            {"hash":"44444444444444444444444444444444","fileName":"new.bin","fileSize":1000,"sourceCount":1}]}]})");
+        f.close();
+
+        eMule::testing::MockCore core;
+        core.onRequest = [&core, folder = dir.path()](const Ipc::IpcMessage& msg) {
+            if (msg.type() != Ipc::IpcMsgType::GetKnownTypes) {
+                core.reply(msg);
+                return;
+            }
+            QCborArray types;
+            QCborArray folders;
+            for (const auto& v : msg.fieldArray(0)) {
+                const QChar c = v.toString().at(0);
+                types.append(c == u'1' ? 1 : c == u'2' ? 3 : c == u'3' ? 2 : 0);
+                folders.append(c == u'1' || c == u'3' ? folder : QString());
+            }
+            Ipc::IpcMessage reply = Ipc::IpcMessage::makeResult(msg.seqId(), true, QCborValue(types));
+            reply.append(QCborValue(folders));
+            core.push(reply);
+        };
+        QVERIFY(core.listen());
+        IpcClient ipc;
+        ipc.connectToDaemon(QHostAddress::LocalHost, core.port());
+        QTRY_VERIFY(ipc.isConnected());
+
+        SearchPanel panel;
+        panel.setIpcClient(&ipc);
+        panel.show();
+        QTreeView* list = nullptr;
+        for (auto* v : panel.findChildren<QTreeView*>())
+            if (v->model() && v->model()->rowCount() == 4)
+                list = v;
+        QVERIFY(list);
+        const auto rowOf = [list](const QString& name) {
+            const auto found = list->model()->match(list->model()->index(0, 0), Qt::DisplayRole, name, 1, Qt::MatchExactly);
+            return found.value(0);
+        };
+        // -1: no entry, 0: grey, 1: enabled
+        const auto entry = [&](const QString& name) {
+            // not setCurrentIndex(): a Ctrl left over from keyClicks() would toggle
+            list->selectionModel()->setCurrentIndex(rowOf(name), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            emit list->customContextMenuRequested(QPoint(5, 5));
+            int state = -1;
+            for (auto* menu : panel.findChildren<QMenu*>())
+                for (const QAction* a : menu->actions())
+                    if (a->text() == QLatin1String("Open Folder"))
+                        state = a->isEnabled() ? 1 : 0;
+            if (auto* menu = QApplication::activePopupWidget())
+                menu->close();
+            return state;
+        };
+        thePrefs.setShowExtControls(true);
+        QVERIFY(rowOf(QStringLiteral("shared.bin")).isValid());
+        QTRY_COMPARE(entry(QStringLiteral("shared.bin")), 1);
+        QCOMPARE(entry(QStringLiteral("known.bin")), 0);
+        QCOMPARE(entry(QStringLiteral("loading.bin")), -1);   // not finished
+        QCOMPARE(entry(QStringLiteral("new.bin")), -1);
+        thePrefs.setShowExtControls(false);
+        QCOMPARE(entry(QStringLiteral("shared.bin")), -1);
     }
 };
 

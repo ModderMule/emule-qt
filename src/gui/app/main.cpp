@@ -1496,6 +1496,8 @@ int main(int argc, char* argv[])
                     info.value(QStringLiteral("connecting")).toBool(),
                     info.value(QStringLiteral("firewalled")).toBool(),
                     info.value(QStringLiteral("lowID")).toBool());
+                mainWindow.noteEd2kPorts(info, info.value(QStringLiteral("connected")).toBool()
+                                                   && !info.value(QStringLiteral("lowID")).toBool());
                 mainWindow.setRelatedSearchSupported(
                     info.value(QStringLiteral("connected")).toBool()
                     && info.value(QStringLiteral("serverRelatedSearch")).toBool());
@@ -1771,6 +1773,8 @@ int main(int argc, char* argv[])
                 info.value(QStringLiteral("connecting")).toBool(),
                 info.value(QStringLiteral("firewalled")).toBool(),
                 info.value(QStringLiteral("lowID")).toBool());
+            mainWindow.noteEd2kPorts(info, info.value(QStringLiteral("connected")).toBool()
+                                               && !info.value(QStringLiteral("lowID")).toBool());
             mainWindow.setRelatedSearchSupported(
                 info.value(QStringLiteral("connected")).toBool()
                 && info.value(QStringLiteral("serverRelatedSearch")).toBool());
@@ -1786,6 +1790,8 @@ int main(int argc, char* argv[])
                 info.value(QStringLiteral("firewalled")).toBool(),
                 info.value(QStringLiteral("firewalledVerified")).toBool(),
                 info.value(QStringLiteral("buddyMissing")).toBool());
+            mainWindow.noteEd2kPorts(info, info.value(QStringLiteral("connected")).toBool()
+                                               && !info.value(QStringLiteral("firewalled")).toBool());
             mainWindow.setNetworkStats(
                 static_cast<quint32>(info.value(QStringLiteral("ed2kUsers")).toInteger()),
                 static_cast<quint32>(info.value(QStringLiteral("ed2kFiles")).toInteger()),

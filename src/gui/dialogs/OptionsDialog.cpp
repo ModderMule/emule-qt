@@ -24,6 +24,7 @@
 #include "dialogs/FirstStartWizard.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
+#include "dialogs/PrefSaveNotice.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/IpcFeedback.h"
 
@@ -114,6 +115,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QPainter>
+#include <QScopedValueRollback>
 #include <QPushButton>
 #include <QScreen>
 #include <QSlider>
@@ -740,7 +742,14 @@ void OptionsDialog::checkAndSave(bool close)
             return;
 #endif
         checkNewSharedDirs([this, close] {
-            saveSettings();
+            if (!saveSettings()) {
+                // stays open with the edits; no Apply click gets lost
+                m_applyBtn->setEnabled(true);
+                QMessageBox::warning(this, tr("Settings not saved"),
+                    tr("The core is not connected, so changes to its settings were not saved.\n\n"
+                       "They stay in this window: press OK or Apply again once the core is connected."));
+                return;
+            }
             if (close)
                 accept();
             else
@@ -1852,6 +1861,7 @@ QWidget* OptionsDialog::createConnectionPage()
     portLayout->addWidget(m_udpPortSpin, 1, 1);
 
     auto* testPortsBtn = new QPushButton(tr("Test Ports"), portGroup);
+    testPortsBtn->setToolTip(PortTest::NetworkTest::othersText());
     connect(testPortsBtn, &QPushButton::clicked, this, [this, testPortsBtn] { openPortTest(testPortsBtn); });
     portLayout->addWidget(testPortsBtn, 1, 3);
 
@@ -1905,6 +1915,7 @@ QWidget* OptionsDialog::createConnectionPage()
         });
         // opened while the core was busy or reconnecting: the list never arrived (#67)
         connect(m_ipc, &IpcClient::connected, this, &OptionsDialog::requestNetworkInterfaces);
+        connect(m_ipc, &IpcClient::connected, this, &OptionsDialog::loadMissingCoreValues);
     }
 
     // Bind selection: an interface of the daemon's host, or free text for an
@@ -2032,11 +2043,9 @@ QWidget* OptionsDialog::createConnectionPage()
     // --- Wire slider ↔ label sync ---
     connect(m_downloadLimitSlider, &QSlider::valueChanged, this, [this](int val) {
         m_downloadLimitLabel->setText(limitText(val));
-        showDragSpeed(m_downloadLimitSlider, val);
     });
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, [this](int val) {
         m_uploadLimitLabel->setText(limitText(val));
-        showDragSpeed(m_uploadLimitSlider, val);
     });
 
     // --- Wire capacity spin → slider max ---
@@ -2074,8 +2083,14 @@ QWidget* OptionsDialog::createConnectionPage()
     updateSlotRateLabel();
 
     // UL:DL ratio, live while sliding (MFC CPPgConnection::OnHScroll)
-    connect(m_downloadLimitSlider, &QSlider::valueChanged, this, [this] { linkLimitSliders(true); });
-    connect(m_uploadLimitSlider, &QSlider::valueChanged, this, [this] { linkLimitSliders(false); });
+    connect(m_downloadLimitSlider, &QSlider::valueChanged, this, [this] {
+        linkLimitSliders(true);
+        showLimitTip(m_downloadLimitSlider);
+    });
+    connect(m_uploadLimitSlider, &QSlider::valueChanged, this, [this] {
+        linkLimitSliders(false);
+        showLimitTip(m_uploadLimitSlider);
+    });
     for (QCheckBox* box : {m_downloadLimitCheck, m_uploadLimitCheck})
         connect(box, &QCheckBox::toggled, this, [this] { linkLimitSliders(false); });
 
@@ -4966,6 +4981,12 @@ void OptionsDialog::loadNewsServers()
         if (!self || !resp.isValid() || !resp.fieldBool(0))
             return;
 
+        const QScopedValueRollback quiet(m_loading, true);   // rows shown, not edited
+        QList<QCborMap> typed;   // before the core's list was there: kept, after it
+        if (!m_newsServersLoaded) {
+            applyNewsServerDetails();
+            typed = m_newsServers;
+        }
         m_newsServers.clear();
         const QCborArray rows = resp.fieldArray(1);
         m_newsServers.reserve(int(rows.size()));
@@ -4975,16 +4996,20 @@ void OptionsDialog::loadNewsServers()
         }
 
         m_storedNewsServers = m_newsServers;
+        m_newsServers += typed;
         m_currentNewsServer = -1;
         refreshNewsServerTable();
         selectNewsServer(m_newsServers.isEmpty() ? -1 : 0);
+        m_newsServersLoaded = true;
+        if (typed.isEmpty())
+            m_savedLists.newsServers = coreLists().newsServers;
     });
 }
 
 void OptionsDialog::saveNewsServers()
 {
-    if (!m_ipc)
-        return;
+    if (!m_ipc || !m_newsServersLoaded)
+        return;   // never read: an empty list here would wipe the core's
 
     applyNewsServerDetails();
 
@@ -5865,6 +5890,12 @@ void OptionsDialog::loadIndexers()
         if (!self || !resp.isValid() || !resp.fieldBool(0))
             return;
 
+        const QScopedValueRollback quiet(m_loading, true);   // rows shown, not edited
+        QList<QCborMap> typed;   // before the core's list was there: kept, after it
+        if (!m_indexersLoaded) {
+            applyIndexerDetails();
+            typed = m_indexers;
+        }
         m_indexers.clear();
         const QCborArray rows = resp.fieldArray(1);
         m_indexers.reserve(int(rows.size()));
@@ -5874,16 +5905,20 @@ void OptionsDialog::loadIndexers()
         }
 
         m_storedIndexers = m_indexers;
+        m_indexers += typed;
         m_currentIndexer = -1;
         refreshIndexerTable();
         selectIndexer(m_indexers.isEmpty() ? -1 : 0);
+        m_indexersLoaded = true;
+        if (typed.isEmpty())
+            m_savedLists.indexers = coreLists().indexers;
     });
 }
 
 void OptionsDialog::saveIndexers()
 {
-    if (!m_ipc)
-        return;
+    if (!m_ipc || !m_indexersLoaded)
+        return;   // never read: an empty list here would wipe the core's
 
     applyIndexerDetails();
 
@@ -5963,6 +5998,12 @@ void OptionsDialog::loadFeeds()
         if (!self || !resp.isValid() || !resp.fieldBool(0))
             return;
 
+        const QScopedValueRollback quiet(m_loading, true);   // rows shown, not edited
+        QList<QCborMap> typed;   // before the core's list was there: kept, after it
+        if (!m_feedsLoaded) {
+            applyFeedDetails();
+            typed = m_feeds;
+        }
         m_feeds.clear();
         const QCborArray rows = resp.fieldArray(1);
         m_feeds.reserve(int(rows.size()));
@@ -5978,17 +6019,21 @@ void OptionsDialog::loadFeeds()
             feed.remove(QStringLiteral("url"));
             m_feeds.append(feed);
         }
+        m_feeds += typed;
 
         m_currentFeed = -1;
         refreshFeedTable();
         selectFeed(m_feeds.isEmpty() ? -1 : 0);
+        m_feedsLoaded = true;
+        if (typed.isEmpty())
+            m_savedLists.feeds = coreLists().feeds;
     });
 }
 
 void OptionsDialog::saveFeeds()
 {
-    if (!m_ipc)
-        return;
+    if (!m_ipc || !m_feedsLoaded)
+        return;   // never read: an empty list here would wipe the core's
 
     applyFeedDetails();
 
@@ -6222,9 +6267,7 @@ void OptionsDialog::applyFeedDetails()
     if (typedUrl != feed.value(QStringLiteral("displayUrl")).toString()) {
         feed.insert(QStringLiteral("url"), typedUrl);
         feed.insert(QStringLiteral("displayUrl"), typedUrl);
-    } else {
-        feed.remove(QStringLiteral("url"));
-    }
+    }   // else a url typed earlier stays until it was sent
 
     feed.insert(QStringLiteral("network"), m_feedNetworkCombo->currentData().toString());
     feed.insert(QStringLiteral("accept"), m_feedAcceptEdit->text());
@@ -6847,9 +6890,10 @@ QWidget* OptionsDialog::createBtConnectionPage()
     auto* btTestBtn = new QPushButton(tr("Test Ports"), portGroup);
     btTestBtn->setToolTip(
         tr("Asks emule-qt.org whether the port the core uses now is reachable over TCP and UDP. "
-           "Apply a changed port first."));
+           "Apply a changed port first.")
+        + QLatin1Char('\n') + PortTest::NetworkTest::othersText());
     connect(btTestBtn, &QPushButton::clicked, this, [this, btTestBtn] {
-        PortTest::NetworkTest::run(m_ipc, this, btTestBtn, PortTest::Network::BitTorrent);
+        PortTest::NetworkTest::run(m_ipc, this, btTestBtn, PortTest::Network::BitTorrent, /*others*/ true);
     });
     testRow->addWidget(btTestBtn);
     auto* btRouterBtn = new QPushButton(tr("Open Router"), portGroup);
@@ -8022,6 +8066,14 @@ void OptionsDialog::loadSchedulerData()
             return;
         const QCborMap data = resp.fieldMap(1);
 
+        const QScopedValueRollback quiet(m_loading, true);   // rows shown, not edited
+        // entered before the core's list was there: kept, after it
+        std::vector<SchedUiEntry> typed;
+        if (!m_schedulesLoaded) {
+            applyScheduleDetails();
+            typed = m_schedEntries;
+        }
+        m_schedSelectedIndex = -1;
         m_schedEnabledCheck->setChecked(data.value(QStringLiteral("enabled")).toBool());
 
         m_schedEntries.clear();
@@ -8045,17 +8097,23 @@ void OptionsDialog::loadSchedulerData()
             }
             m_schedEntries.push_back(std::move(entry));
         }
+        m_schedEntries.insert(m_schedEntries.end(), typed.begin(), typed.end());
 
         refreshScheduleTable();
         if (!m_schedEntries.empty())
             m_schedTable->setCurrentItem(m_schedTable->topLevelItem(0));
+        m_schedulesLoaded = true;
+        if (typed.empty())
+            m_savedLists.schedules = coreLists().schedules;
+        m_savedLists.scheduler = m_schedEnabledCheck->isChecked();
+        m_savedSettings.insert(QStringLiteral("schedulerEnabled"), m_savedLists.scheduler);   // sent there too
     });
 }
 
 void OptionsDialog::saveSchedulerData()
 {
-    if (!m_ipc || !m_ipc->isConnected())
-        return;
+    if (!m_ipc || !m_ipc->isConnected() || !m_schedulesLoaded)
+        return;   // never read: an empty list here would wipe the core's
 
     Ipc::IpcMessage req(Ipc::IpcMsgType::SaveSchedules);
     req.append(m_schedEnabledCheck->isChecked());
@@ -8101,6 +8159,19 @@ QWidget* OptionsDialog::createPlaceholderPage(const QString& title)
 // ---------------------------------------------------------------------------
 // Load settings into controls
 // ---------------------------------------------------------------------------
+
+namespace {
+
+/// A SetPreferences message by key; the last one counts, as in the core
+QHash<QString, QCborValue> settingsByKey(const Ipc::IpcMessage& msg)
+{
+    QHash<QString, QCborValue> map;
+    for (int i = 0; i + 1 < msg.fieldCount(); i += 2)
+        map.insert(msg.fieldString(i), msg.field(i + 1));
+    return map;
+}
+
+} // namespace
 
 void OptionsDialog::loadSettings()
 {
@@ -8292,7 +8363,8 @@ void OptionsDialog::loadSettings()
         }
         pending->loop = nullptr;
         m_ipc->cancelRequest(seqId);
-        if (!pending->prefs.isEmpty())
+        m_coreValuesShown = !pending->prefs.isEmpty();
+        if (m_coreValuesShown)
             fillDaemonSettings(pending->prefs);
         else
             fillDaemonSettingsFromPrefs();
@@ -8300,7 +8372,7 @@ void OptionsDialog::loadSettings()
         fillDaemonSettingsFromPrefs();
     }
     m_loading = false;
-    m_daemonSettingsLoaded = true;
+    m_savedSettings = settingsByKey(coreSettings());
     m_applyBtn->setEnabled(false);
     loadSchedulerData();
     loadNewsServers();
@@ -8312,16 +8384,17 @@ void OptionsDialog::loadSettings()
 // Save settings from controls
 // ---------------------------------------------------------------------------
 
-void OptionsDialog::saveSettings()
+bool OptionsDialog::saveSettings()
 {
     // Detect proxy changes and warn the user
     int newProxyType = m_proxyEnableCheck->isChecked() ? m_proxyTypeCombo->currentIndex() : 0;
-    if (newProxyType != thePrefs.proxyType()
+    const bool offline = m_ipc && !m_ipc->isConnected();   // nothing reaches the core: said after
+    if (!offline && (newProxyType != thePrefs.proxyType()
         || m_proxyHostEdit->text() != thePrefs.proxyHost()
         || static_cast<uint16>(m_proxyPortSpin->value()) != thePrefs.proxyPort()
         || m_proxyAuthCheck->isChecked() != thePrefs.proxyEnablePassword()
         || m_proxyUserEdit->text() != thePrefs.proxyUser()
-        || m_proxyPasswordEdit->text() != thePrefs.proxyPassword()) {
+        || m_proxyPasswordEdit->text() != thePrefs.proxyPassword())) {
         QMessageBox::information(this, tr("Proxy"),
             tr("Proxy settings will only apply to new connections.\n"
                "Restart eMule for all connections to use the new proxy settings.\n\n"
@@ -8382,8 +8455,8 @@ void OptionsDialog::saveSettings()
             msg.append(node);
             m_ipc->sendRequest(std::move(msg));
         }
+        m_tunnelPeersRemoved.clear();
     }
-    m_tunnelPeersRemoved.clear();
 
     // Core settings — changes require restart
     {
@@ -8570,808 +8643,12 @@ void OptionsDialog::saveSettings()
         thePrefs.setStatsConnectionsRatio(static_cast<uint32>(ri >= 0 && ri < 7 ? ratioValues[ri] : 3));
     }
 
-    // Daemon settings — send via IPC (only if we successfully loaded them first)
-    if (m_daemonSettingsLoaded && m_ipc && m_ipc->isConnected()) {
-        Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
-        req.append(QStringLiteral("nick"));
-        req.append(m_nickEdit->text());
-
-        // Connection page
-        req.append(QStringLiteral("maxGraphDownloadRate"));
-        req.append(static_cast<qint64>(m_capacityDownloadSpin->value()));
-        req.append(QStringLiteral("maxGraphUploadRate"));
-        req.append(static_cast<qint64>(m_capacityUploadSpin->value()));
-        req.append(QStringLiteral("maxDownload"));
-        req.append(static_cast<qint64>(m_downloadLimitCheck->isChecked() ? m_downloadLimitSlider->value() : 0));
-        req.append(QStringLiteral("maxUpload"));
-        req.append(static_cast<qint64>(m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value() : 0));
-        req.append(QStringLiteral("globalLimitUsenet"));
-        req.append(m_limitUsenetCheck->isChecked());
-        req.append(QStringLiteral("globalLimitBt"));
-        req.append(m_limitBtCheck->isChecked());
-        req.append(QStringLiteral("globalLimitHoster"));
-        req.append(m_limitHosterCheck->isChecked());
-        req.append(QStringLiteral("port"));
-        req.append(static_cast<qint64>(m_tcpPortSpin->value()));
-        req.append(QStringLiteral("udpPort"));
-        req.append(static_cast<qint64>(udpPortValue()));
-        req.append(QStringLiteral("randomizePortsAtStart"));
-        req.append(m_randomPortsCheck->isChecked());
-        req.append(QStringLiteral("randomPortMin"));
-        req.append(static_cast<qint64>(m_randomPortMinSpin->value()));
-        req.append(QStringLiteral("randomPortMax"));
-        req.append(static_cast<qint64>(m_randomPortMaxSpin->value()));
-        req.append(QStringLiteral("enableUPnP"));
-        req.append(m_upnpCheck->isChecked());
-        req.append(QStringLiteral("bindAddress"));
-        req.append(comboSelection(m_bindInterfaceCombo));
-        req.append(QStringLiteral("maxSourcesPerFile"));
-        req.append(static_cast<qint64>(m_maxSourcesSpin->value()));
-        req.append(QStringLiteral("maxConnections"));
-        req.append(static_cast<qint64>(m_maxConnectionsSpin->value()));
-        req.append(QStringLiteral("autoConnect"));
-        req.append(m_autoConnectCheck->isChecked());
-        req.append(QStringLiteral("reconnect"));
-        req.append(m_reconnectCheck->isChecked());
-        req.append(QStringLiteral("connectionChecker"));
-        req.append(m_connCheckerCheck->isChecked());
-        req.append(QStringLiteral("connectionCheckerUrl"));
-        req.append(m_connCheckerUrlEdit->text().trimmed());
-        req.append(QStringLiteral("showOverhead"));
-        req.append(m_overheadCheck->isChecked());
-        req.append(QStringLiteral("kadEnabled"));
-        req.append(m_kadEnabledCheck->isChecked());
-        req.append(QStringLiteral("schedulerEnabled"));
-        req.append(m_schedEnabledCheck->isChecked());
-        req.append(QStringLiteral("networkED2K"));
-        req.append(m_ed2kEnabledCheck->isChecked());
-        req.append(QStringLiteral("ipv6UsePrivacyAddress"));
-        req.append(m_ipv6PrivacyAddressCheck->isChecked());
-
-        // Server page
-        req.append(QStringLiteral("safeServerConnect"));
-        req.append(m_safeServerConnectCheck->isChecked());
-        req.append(QStringLiteral("natTraversal"));
-        req.append(m_natTraversalCheck->isChecked());
-        req.append(QStringLiteral("natDialUnlistedServers"));
-        req.append(m_natDialUnlistedCheck->isChecked());
-        req.append(QStringLiteral("autoConnectStaticOnly"));
-        req.append(m_autoConnectStaticOnlyCheck->isChecked());
-        req.append(QStringLiteral("useServerPriorities"));
-        req.append(m_useServerPrioritiesCheck->isChecked());
-        req.append(QStringLiteral("addServersFromServer"));
-        req.append(m_addServersFromServerCheck->isChecked());
-        req.append(QStringLiteral("useUserSortedServerList"));
-        req.append(m_useUserSortedServerListCheck->isChecked());
-        req.append(QStringLiteral("addServersFromClients"));
-        req.append(m_addServersFromClientsCheck->isChecked());
-        req.append(QStringLiteral("deadServerRetries"));
-        req.append(static_cast<qint64>(m_deadServerRetriesSpin->value()));
-        req.append(QStringLiteral("removeDeadServers"));
-        req.append(m_removeDeadServersCheck->isChecked());
-        req.append(QStringLiteral("globalSearchMaxFiles"));
-        req.append(static_cast<qint64>(m_globalSearchMaxFilesSpin->value()));
-        req.append(QStringLiteral("autoUpdateServerList"));
-        req.append(m_autoUpdateServerListCheck->isChecked());
-        req.append(QStringLiteral("serverListURLs"));
-        req.append(QCborArray::fromStringList(m_serverListURLs));
-        thePrefs.setServerListURLs(m_serverListURLs);   // the Servers panel drop-down shows it
-        req.append(QStringLiteral("smartLowIdCheck"));
-        req.append(m_smartLowIdCheck->isChecked());
-        req.append(QStringLiteral("serverPreferIPv6"));
-        req.append(m_serverPreferIPv6Check->isChecked());
-        req.append(QStringLiteral("reachabilityWatch"));
-        req.append(m_reachabilityWatchCheck->isChecked());
-        req.append(QStringLiteral("manualServerHighPriority"));
-        req.append(m_manualHighPrioCheck->isChecked());
-
-        // Proxy page
-        req.append(QStringLiteral("proxyType"));
-        req.append(static_cast<qint64>(m_proxyEnableCheck->isChecked() ? m_proxyTypeCombo->currentIndex() : 0));
-        req.append(QStringLiteral("proxyHost"));
-        req.append(m_proxyHostEdit->text());
-        req.append(QStringLiteral("proxyPort"));
-        req.append(static_cast<qint64>(m_proxyPortSpin->value()));
-        req.append(QStringLiteral("proxyEnablePassword"));
-        req.append(m_proxyAuthCheck->isChecked());
-        req.append(QStringLiteral("proxyUser"));
-        req.append(m_proxyUserEdit->text());
-        req.append(QStringLiteral("proxyPassword"));
-        req.append(m_proxyPasswordEdit->text());
-        req.append(QStringLiteral("usenetUseProxy"));
-        req.append(m_proxyUsenetCheck->isChecked());
-        req.append(QStringLiteral("proxyDohUrls"));
-        req.append(QCborArray::fromStringList(dohCustom));
-        req.append(QStringLiteral("proxyDohUrl"));
-        req.append(dohUrl);
-
-        // Directories page
-        req.append(QStringLiteral("incomingDir"));
-        req.append(m_incomingDirEdit->text());
-        req.append(QStringLiteral("tempDirs"));
-        req.append(QCborArray::fromStringList(tempDirsFromEdit()));
-        req.append(QStringLiteral("sharedDirsEdit"));
-        req.append(m_folderTreeModel->sharedDirsEdit().toCbor());
-        m_folderTreeModel->sharedDirsSent();
-
-        // Files page (daemon-side)
-        req.append(QStringLiteral("addNewFilesPaused"));
-        req.append(m_addFilesPausedCheck->isChecked());
-        req.append(QStringLiteral("useSaveLoadSources"));
-        req.append(m_saveLoadSourcesCheck->isChecked());
-        req.append(QStringLiteral("autoDownloadPriority"));
-        req.append(m_autoDownloadPrioCheck->isChecked());
-        req.append(QStringLiteral("autoSharedFilesPriority"));
-        req.append(m_autoSharedFilesPrioCheck->isChecked());
-        req.append(QStringLiteral("transferFullChunks"));
-        req.append(m_transferFullChunksCheck->isChecked());
-        req.append(QStringLiteral("previewPrio"));
-        req.append(m_previewPrioCheck->isChecked());
-        req.append(QStringLiteral("downloadSeeking"));
-        req.append(m_downloadSeekingCheck->isChecked());
-        req.append(QStringLiteral("previewSkipsGaps"));
-        req.append(m_previewSkipsGapsCheck->isChecked());
-        req.append(QStringLiteral("startNextPausedFile"));
-        req.append(m_startNextPausedCheck->isChecked());
-        req.append(QStringLiteral("startNextPausedFileSameCat"));
-        req.append(m_preferSameCatCheck->isChecked());
-        req.append(QStringLiteral("startNextPausedFileOnlySameCat"));
-        req.append(m_onlySameCatCheck->isChecked());
-        req.append(QStringLiteral("rememberDownloadedFiles"));
-        req.append(m_rememberDownloadedCheck->isChecked());
-        req.append(QStringLiteral("rememberCancelledFiles"));
-        req.append(m_rememberCancelledCheck->isChecked());
-        req.append(QStringLiteral("autoRenameToMajorityName"));
-        req.append(m_autoRenameMajorityCheck->isChecked());
-        req.append(QStringLiteral("watchSharedDirs"));
-        req.append(m_watchSharedDirsCheck->isChecked());
-        req.append(QStringLiteral("sharedDirsPollMinutes"));
-        req.append(static_cast<qint64>(m_sharedDirsPollSpin->value()));
-        req.append(QStringLiteral("seenFileIndex"));
-        req.append(m_seenFileIndexCheck->isChecked());
-        req.append(QStringLiteral("archivePasswords"));
-        req.append(QCborArray::fromStringList(archivePasswordLines()));
-        req.append(QStringLiteral("skippedShareExtensions"));
-        req.append(QCborArray::fromStringList(skippedShareExtensionList()));
-        req.append(QStringLiteral("archiveRecursiveExtract"));
-        req.append(m_archiveRecursiveCheck->isChecked());
-
-        // Notifications page (daemon-side)
-        req.append(QStringLiteral("notifyOnLog"));
-        req.append(m_notifyLogCheck->isChecked());
-        req.append(QStringLiteral("notifyOnChat"));
-        req.append(m_notifyChatCheck->isChecked());
-        req.append(QStringLiteral("notifyOnChatMsg"));
-        req.append(m_notifyChatMsgCheck->isChecked());
-        req.append(QStringLiteral("notifyOnDownloadAdded"));
-        req.append(m_notifyDownloadAddedCheck->isChecked());
-        req.append(QStringLiteral("notifyOnDownloadFinished"));
-        req.append(m_notifyDownloadFinishedCheck->isChecked());
-        req.append(QStringLiteral("notifyOpenFinishedOnClick"));
-        req.append(m_notifyOpenFinishedCheck->isChecked());
-        req.append(QStringLiteral("notifyOnNewVersion"));
-        req.append(m_notifyNewVersionCheck->isChecked());
-        req.append(QStringLiteral("notifyOnUrgent"));
-        req.append(m_notifyUrgentCheck->isChecked());
-        req.append(QStringLiteral("notifyEmailEnabled"));
-        req.append(m_emailEnabledCheck->isChecked());
-        req.append(QStringLiteral("notifyEmailSmtpServer"));
-        req.append(m_smtpServer);
-        req.append(QStringLiteral("notifyEmailSmtpPort"));
-        req.append(static_cast<qint64>(m_smtpPort));
-        req.append(QStringLiteral("notifyEmailSmtpAuth"));
-        req.append(static_cast<qint64>(m_smtpAuth));
-        req.append(QStringLiteral("notifyEmailSmtpSecurity"));
-        req.append(static_cast<qint64>(m_smtpSecurity));
-        req.append(QStringLiteral("notifyEmailSmtpUser"));
-        req.append(m_smtpUser);
-        req.append(QStringLiteral("notifyEmailSmtpPassword"));
-        req.append(m_smtpPassword);
-        req.append(QStringLiteral("notifyEmailRecipient"));
-        req.append(m_emailRecipientEdit->text());
-        req.append(QStringLiteral("notifyEmailSender"));
-        req.append(m_emailSenderEdit->text());
-
-        // Messages and Comments page (daemon-side)
-        req.append(QStringLiteral("msgOnlyFriends"));
-        req.append(m_msgFriendsOnlyCheck->isChecked());
-        req.append(QStringLiteral("enableSpamFilter"));
-        req.append(m_advancedSpamFilterCheck->isChecked());
-        req.append(QStringLiteral("useChatCaptchas"));
-        req.append(m_requireCaptchaCheck->isChecked());
-        req.append(QStringLiteral("messageFilter"));
-        req.append(m_messageFilterEdit->text());
-        req.append(QStringLiteral("commentFilter"));
-        req.append(m_commentFilterEdit->text());
-
-        // Security page (daemon-side)
-        req.append(QStringLiteral("ipFilterEnabled"));
-        req.append(m_ipFilterEnabledCheck->isChecked());
-        req.append(QStringLiteral("filterServerByIP"));
-        req.append(m_filterServersByIPCheck->isChecked());
-        req.append(QStringLiteral("ipFilterLevel"));
-        req.append(static_cast<qint64>(m_ipFilterLevelSpin->value()));
-        req.append(QStringLiteral("viewSharedFilesAccess"));
-        req.append(static_cast<qint64>(m_viewSharedGroup->checkedId()));
-        req.append(QStringLiteral("ed3kBrowseAccess"));
-        req.append(static_cast<qint64>(m_ed3kBrowseGroup->checkedId()));
-        req.append(QStringLiteral("ed3kBrowseAnon"));
-        req.append(m_ed3kBrowseAnonCheck->isChecked());
-        req.append(QStringLiteral("cryptLayerSupported"));
-        req.append(!m_cryptLayerDisableCheck->isChecked());
-        req.append(QStringLiteral("cryptLayerRequested"));
-        req.append(m_cryptLayerRequestedCheck->isChecked());
-        req.append(QStringLiteral("cryptLayerRequired"));
-        req.append(m_cryptLayerRequiredCheck->isChecked());
-        req.append(QStringLiteral("natTraversalStrictObfuscation"));
-        req.append(m_natTraversalStrictObfuscationCheck->isChecked());
-        req.append(QStringLiteral("useSecureIdent"));
-        req.append(m_useSecureIdentCheck->isChecked());
-        req.append(QStringLiteral("enableSearchResultFilter"));
-        req.append(m_enableSearchResultFilterCheck->isChecked());
-        req.append(QStringLiteral("antiLeecher"));
-        req.append(m_antiLeecherCheck->isChecked());
-        req.append(QStringLiteral("antiLeecherLevel"));
-        req.append(static_cast<qint64>(m_antiLeecherLevelCombo->currentIndex()));
-        req.append(QStringLiteral("clientAnalyzer"));
-        req.append(m_clientAnalyzerCheck->isChecked());
-        req.append(QStringLiteral("ipFilterUpdateUrl"));
-        req.append(urlPrefFieldValue(m_ipFilterUpdateUrlEdit,
-                                     Preferences::kDefaultIpFilterUpdateUrl));
-        req.append(QStringLiteral("ipFilterAutoUpdate"));
-        req.append(m_ipFilterAutoUpdateCheck->isChecked());
-        req.append(QStringLiteral("ipFilterUpdateDays"));
-        req.append(static_cast<qint64>(m_ipFilterUpdateDaysSpin->value()));
-
-        // Display page: IP2Country download (daemon-side)
-        req.append(QStringLiteral("geoIpSource"));
-        req.append(static_cast<qint64>(geoIpSourceSelection()));
-        req.append(QStringLiteral("geoIpAccountId"));
-        req.append(m_geoIpAccountEdit->text().trimmed());
-        req.append(QStringLiteral("geoIpLicenseKey"));
-        req.append(m_geoIpLicenseEdit->text().trimmed());
-        req.append(QStringLiteral("geoIpAutoUpdate"));
-        req.append(m_geoIpAutoUpdateCheck->isChecked());
-
-        // Usenet page. The server list goes over SetNewsServers=721 instead --
-        // it carries credentials and has its own keep-the-stored-password rule.
-        req.append(QStringLiteral("usenetEnabled"));
-        req.append(m_usenetEnabledCheck->isChecked());
-        req.append(QStringLiteral("usenetSingleTransfer"));
-        req.append(m_usenetSingleCheck->isChecked());
-        req.append(QStringLiteral("usenetRetryIntervalSeconds"));
-        req.append(static_cast<qint64>(m_usenetRetrySpin->value()));
-        req.append(QStringLiteral("usenetDownloadSharePercent"));
-        req.append(static_cast<qint64>(m_usenetShareSpin->value()));
-        req.append(QStringLiteral("usenetMaxDownloadKb"));
-        req.append(static_cast<qint64>(m_usenetMaxDownSpin->value()));
-        req.append(QStringLiteral("usenetPar2Repair"));
-        req.append(m_usenetPar2Check->isChecked());
-        req.append(QStringLiteral("usenetPar2RenameFiles"));
-        req.append(m_usenetRenameCheck->isChecked());
-        req.append(QStringLiteral("usenetUnpack"));
-        req.append(m_usenetUnpackCheck->isChecked());
-        req.append(QStringLiteral("usenetDirectUnpack"));
-        req.append(m_usenetDirectUnpackCheck->isChecked());
-        req.append(QStringLiteral("usenetEncryptedPreview"));
-        req.append(m_usenetEncryptedPreviewCheck->isChecked());
-        req.append(QStringLiteral("usenetExternalUnpacker"));
-        req.append(m_usenetUnpackerEdit->text().trimmed());
-        req.append(QStringLiteral("usenetCleanupAfterUnpack"));
-        req.append(m_usenetCleanupCheck->isChecked());
-        req.append(QStringLiteral("usenetSfvCheck"));
-        req.append(m_usenetSfvCheck->isChecked());
-        req.append(QStringLiteral("usenetDirect"));
-        req.append(m_usenetDirectCheck->isChecked());
-        req.append(QStringLiteral("usenetShareFiles"));
-        req.append(m_usenetShareCheck->isChecked());
-        req.append(QStringLiteral("usenetUnrepairableAction"));
-        req.append(static_cast<qint64>(m_usenetUnrepairableCombo->currentIndex()));
-        req.append(QStringLiteral("usenetDeobfuscateNames"));
-        req.append(m_usenetDeobfuscateCheck->isChecked());
-        req.append(QStringLiteral("usenetPropagationDelayMinutes"));
-        req.append(static_cast<qint64>(m_usenetPropagationSpin->value()));
-        req.append(QStringLiteral("usenetEpisodeDupes"));
-        req.append(static_cast<qint64>(m_usenetEpisodeDupesCombo->currentIndex()));
-        req.append(QStringLiteral("usenetRetryOtherNzb"));
-        req.append(m_usenetRetryOtherNzbCheck->isChecked());
-        req.append(QStringLiteral("usenetUnwantedAction"));
-        req.append(static_cast<qint64>(m_usenetUnwantedCombo->currentIndex()));
-        req.append(QStringLiteral("usenetUnwantedExtensions"));
-        req.append(m_usenetUnwantedEdit->text().trimmed());
-        req.append(QStringLiteral("usenetHealthCheck"));
-        req.append(static_cast<qint64>(m_usenetHealthCombo->currentIndex()));
-        req.append(QStringLiteral("usenetHealthMinPercent"));
-        req.append(static_cast<qint64>(m_usenetHealthMinSpin->value()));
-        req.append(QStringLiteral("usenetAutoAddPaused"));
-        req.append(m_usenetAutoPausedCheck->isChecked());
-        req.append(QStringLiteral("usenetMetaSelectedFileOnly"));
-        req.append(m_usenetSelectedFileOnlyCheck->isChecked());
-        req.append(QStringLiteral("usenetWatchDir"));
-        req.append(m_usenetWatchDirEdit->text().trimmed());
-        req.append(QStringLiteral("usenetDownloadDir"));
-        req.append(m_usenetDownloadDirEdit->text().trimmed());
-
-        // Indexers page. The account list goes over SetIndexers=701 instead --
-        // it carries API keys and has its own keep-the-stored-key rule.
-        req.append(QStringLiteral("indexerResultLimit"));
-        req.append(static_cast<qint64>(m_indexerLimitSpin->value()));
-        req.append(QStringLiteral("indexerMaxPages"));
-        req.append(static_cast<qint64>(m_indexerPagesSpin->value()));
-        req.append(QStringLiteral("indexerTimeoutSeconds"));
-        req.append(static_cast<qint64>(m_indexerTimeoutSpin->value()));
-        req.append(QStringLiteral("indexerCapsRefreshDays"));
-        req.append(static_cast<qint64>(m_indexerCapsRefreshSpin->value()));
-        req.append(QStringLiteral("indexerEnhanceFeed"));
-        req.append(m_feedEnhanceCheck->isChecked());
-        req.append(QStringLiteral("indexerFeedFileLinks"));
-        req.append(m_feedFileLinksCheck->isChecked());
-
-#ifdef EMULE_HAVE_BITTORRENT
-        // BitTorrent page
-        req.append(QStringLiteral("btEnabled"));
-        req.append(m_btEnabledCheck->isChecked());
-        req.append(QStringLiteral("btSingleTransfer"));
-        req.append(m_btSingleCheck->isChecked());
-        req.append(QStringLiteral("btPeersInTransfers"));
-        req.append(m_btPeersCheck->isChecked());
-        req.append(QStringLiteral("btListenPort"));
-        req.append(static_cast<qint64>(m_btPortSpin->value()));
-        req.append(QStringLiteral("btDownloadDir"));
-        req.append(m_btDownloadDirEdit->text().trimmed());
-        req.append(QStringLiteral("btStopAfterMetadata"));
-        req.append(m_btStopAfterMetadataCheck->isChecked());
-        req.append(QStringLiteral("btDefaultTrackers"));
-        req.append(QCborArray::fromStringList(m_btDefaultTrackers));
-        req.append(QStringLiteral("btWatchDir"));
-        req.append(m_btWatchDirEdit->text().trimmed());
-        req.append(QStringLiteral("btShareMode"));
-        req.append(qint64(m_btShareGroup->checkedId()));
-        req.append(QStringLiteral("btMetaSelectedFileOnly"));
-        req.append(m_btSelectedFileOnlyCheck->isChecked());
-        req.append(QStringLiteral("btMaxDownloadKb"));
-        req.append(static_cast<qint64>(m_btMaxDownSpin->value()));
-        req.append(QStringLiteral("btMaxUploadKb"));
-        req.append(static_cast<qint64>(m_btMaxUpSpin->value()));
-        req.append(QStringLiteral("btDht"));
-        req.append(m_btDhtCheck->isChecked());
-        req.append(QStringLiteral("btLsd"));
-        req.append(m_btLsdCheck->isChecked());
-        req.append(QStringLiteral("btPex"));
-        req.append(m_btPexCheck->isChecked());
-        req.append(QStringLiteral("btAnnounceToAll"));
-        req.append(m_btAnnounceToAllCheck->isChecked());
-        req.append(QStringLiteral("btEncryption"));
-        req.append(static_cast<qint64>(std::max(0, m_btEncryptionGroup->checkedId())));
-        req.append(QStringLiteral("btMaxActiveDownloads"));
-        req.append(static_cast<qint64>(m_btMaxActiveDownSpin->value()));
-        req.append(QStringLiteral("btMaxActiveSeeds"));
-        req.append(static_cast<qint64>(m_btMaxActiveSeedSpin->value()));
-        req.append(QStringLiteral("btSeedRatioPercent"));
-        req.append(static_cast<qint64>(qRound(m_btSeedRatioSpin->value() * 100.0)));
-        req.append(QStringLiteral("btSeedTimeLimitMinutes"));
-        req.append(static_cast<qint64>(m_btSeedTimeSpin->value()));
-        req.append(QStringLiteral("btSeedMinSeeds"));
-        req.append(static_cast<qint64>(m_btSeedMinSeedsSpin->value()));
-        req.append(QStringLiteral("btPortMapping"));
-        req.append(m_btPortMappingCheck->isChecked());
-        req.append(QStringLiteral("btMaxConnections"));
-        req.append(static_cast<qint64>(m_btMaxConnSpin->value()));
-        req.append(QStringLiteral("btMaxConnectionsPerTorrent"));
-        req.append(static_cast<qint64>(m_btMaxConnPerTorrentSpin->value()));
-        req.append(QStringLiteral("btMaxUploads"));
-        req.append(static_cast<qint64>(m_btMaxUploadsSpin->value()));
-        req.append(QStringLiteral("btMaxUploadsPerTorrent"));
-        req.append(static_cast<qint64>(m_btMaxUploadsPerTorrentSpin->value()));
-        req.append(QStringLiteral("btDownloadSharePercent"));
-        req.append(static_cast<qint64>(m_btDownShareSpin->value()));
-        req.append(QStringLiteral("btUploadSharePercent"));
-        req.append(static_cast<qint64>(m_btUpShareSpin->value()));
-        m_btI2pPage->appendTo(req);
-        m_btSecurityPage->appendTo(req);
-#endif
-
-        m_integrationsPage->appendTo(req);
-        m_uploadsPage->appendTo(req);
-        m_automationPage->appendTo(req);
-#ifdef EMULE_HAVE_HOSTER_UPLOAD
-        m_hosterUploadPage->appendTo(req);
-#endif
-
-        // Web Interface page
-        req.append(QStringLiteral("webServerEnabled"));
-        req.append(m_webEnabledCheck->isChecked());
-        req.append(QStringLiteral("webServerRestApiEnabled"));
-        req.append(m_webRestApiCheck->isChecked());
-        req.append(QStringLiteral("webServerMcpEnabled"));
-        req.append(m_webMcpCheck->isChecked());
-        req.append(QStringLiteral("webServerMcpReadOnly"));
-        req.append(m_webMcpReadOnlyCheck->isChecked());
-        req.append(QStringLiteral("webServerWebsitePlayground"));
-        req.append(m_webPlaygroundCheck->isChecked());
-        req.append(QStringLiteral("webServerGzipEnabled"));
-        req.append(m_webGzipCheck->isChecked());
-        req.append(QStringLiteral("webServerUPnP"));
-        req.append(m_webUPnPCheck->isChecked());
-        req.append(QStringLiteral("webServerPort"));
-        req.append(static_cast<qint64>(m_webPortSpin->value()));
-        // An address that does not parse is not sent; the stored one stays.
-        if (const QString listen = comboSelection(m_webListenCombo);
-            listen.isEmpty() || !QHostAddress(listen).isNull()) {
-            req.append(QStringLiteral("webServerListenAddress"));
-            req.append(listen);
-        } else {
-            QMessageBox::warning(this, tr("Web Interface"),
-                                 tr("\"%1\" is not an IP address. The listen address was not changed.")
-                                     .arg(listen));
-        }
-        req.append(QStringLiteral("webServerTemplatePath"));
-        req.append(m_webTemplateEdit->text());
-        req.append(QStringLiteral("webServerSessionTimeout"));
-        req.append(static_cast<qint64>(m_webSessionTimeoutSpin->value()));
-        req.append(QStringLiteral("webServerHttpsEnabled"));
-        req.append(m_webHttpsCheck->isChecked());
-        req.append(QStringLiteral("webServerCertPath"));
-        req.append(m_webCertEdit->text());
-        req.append(QStringLiteral("webServerKeyPath"));
-        req.append(m_webKeyEdit->text());
-        req.append(QStringLiteral("webServerApiKey"));
-        req.append(m_webApiKeyEdit->text());
-        // Only send password if user typed something (hash it SHA-256 before sending)
-        if (!m_webAdminPasswordEdit->text().isEmpty()) {
-            QByteArray hash = QCryptographicHash::hash(
-                m_webAdminPasswordEdit->text().toUtf8(), QCryptographicHash::Sha256);
-            req.append(QStringLiteral("webServerAdminPassword"));
-            req.append(QString::fromLatin1(hash.toHex()));
-        }
-        req.append(QStringLiteral("webServerAdminAllowHiLevFunc"));
-        req.append(m_webAdminHiLevCheck->isChecked());
-        req.append(QStringLiteral("webServerGuestEnabled"));
-        req.append(m_webGuestEnabledCheck->isChecked());
-        if (!m_webGuestPasswordEdit->text().isEmpty()) {
-            QByteArray hash = QCryptographicHash::hash(
-                m_webGuestPasswordEdit->text().toUtf8(), QCryptographicHash::Sha256);
-            req.append(QStringLiteral("webServerGuestPassword"));
-            req.append(QString::fromLatin1(hash.toHex()));
-        }
-
-        // Statistics page
-        req.append(QStringLiteral("graphsUpdateSec"));
-        req.append(static_cast<qint64>(m_statsGraphUpdateSlider->value()));
-        req.append(QStringLiteral("statsAverageMinutes"));
-        req.append(static_cast<qint64>(m_statsAvgTimeSlider->value()));
-        req.append(QStringLiteral("statsUpdateSec"));
-        req.append(static_cast<qint64>(m_statsTreeUpdateSlider->value()));
-        req.append(QStringLiteral("fillGraphs"));
-        req.append(m_statsFillGraphsCheck->isChecked());
-        req.append(QStringLiteral("statsConnectionsMax"));
-        req.append(static_cast<qint64>(m_statsYScaleSpin->value()));
-        {
-            static constexpr int ratioValues[] = {1, 2, 3, 4, 5, 10, 20};
-            int ri = m_statsRatioCombo->currentIndex();
-            req.append(QStringLiteral("statsConnectionsRatio"));
-            req.append(static_cast<qint64>(ri >= 0 && ri < 7 ? ratioValues[ri] : 3));
-        }
-
-        // Extended page
-        req.append(QStringLiteral("maxConsPerFive"));
-        req.append(static_cast<qint64>(m_maxConPerFiveSpin->value()));
-        req.append(QStringLiteral("maxHalfConnections"));
-        req.append(static_cast<qint64>(m_maxHalfOpenSpin->value()));
-        req.append(QStringLiteral("maxServedBuddies"));
-        req.append(static_cast<qint64>(m_maxServedBuddiesSpin->value()));
-        req.append(QStringLiteral("serverKeepAliveTimeout"));
-        req.append(static_cast<qint64>(m_serverKeepAliveSpin->value()) * 60000); // min to ms
-        req.append(QStringLiteral("filterLANIPs"));
-        req.append(m_filterLANIPsCheck->isChecked());
-        req.append(QStringLiteral("checkDiskspace"));
-        req.append(m_checkDiskspaceCheck->isChecked());
-        req.append(QStringLiteral("minFreeDiskSpace"));
-        req.append(static_cast<qint64>(m_minFreeDiskSpaceSpin->value()) * 1024 * 1024); // MB to bytes
-        req.append(QStringLiteral("logToDiskCore"));
-        req.append(m_logToDiskCoreCheck->isChecked());
-        req.append(QStringLiteral("logToDiskGui"));
-        req.append(m_logToDiskGuiCheck->isChecked());
-        req.append(QStringLiteral("verbose"));
-        req.append(m_verboseCheck->isChecked());
-        req.append(QStringLiteral("closeUPnPOnExit"));
-        req.append(m_closeUPnPCheck->isChecked());
-        req.append(QStringLiteral("portMapProtocols"));
-        req.append(static_cast<qint64>(portMapProtocolMask()));
-        req.append(QStringLiteral("portMapIPv6"));
-        req.append(m_portMapIPv6Check->isChecked());
-        req.append(QStringLiteral("portMapLeaseSecs"));
-        req.append(static_cast<qint64>(m_portMapLeaseSpin->value()));
-        req.append(QStringLiteral("fileBufferSize"));
-        req.append(static_cast<qint64>(m_fileBufferSlider->value()) * 16384); // slider to bytes
-        req.append(QStringLiteral("useCreditSystem"));
-        req.append(m_useCreditSystemCheck->isChecked());
-        req.append(QStringLiteral("rememberUploadQueue"));
-        req.append(m_rememberUploadQueueCheck->isChecked());
-        req.append(QStringLiteral("a4afSaveCpu"));
-        req.append(m_a4afSaveCpuCheck->isChecked());
-        req.append(QStringLiteral("disableEd2k"));
-        req.append(m_disableEd2kCheck->isChecked());
-        req.append(QStringLiteral("autoArchivePreviewStart"));
-        req.append(!m_disableArchPreviewCheck->isChecked());
-        req.append(QStringLiteral("ed2kHostname"));
-        req.append(m_ed2kHostnameEdit->text());
-        req.append(QStringLiteral("ed2kLinkAdvertiseIPv6"));
-        req.append(m_ed2kLinkAdvertiseIPv6Check->isChecked());
-        req.append(QStringLiteral("showExtControls"));
-        req.append(m_showExtControlsCheck->isChecked());
-        req.append(QStringLiteral("commitFiles"));
-        req.append(static_cast<qint64>(m_commitFilesGroup->checkedId()));
-        req.append(QStringLiteral("hashingDiskLoad"));
-        req.append(static_cast<qint64>(m_hashingDiskLoadSpin->value()));
-        req.append(QStringLiteral("extractMetaData"));
-        req.append(static_cast<qint64>(m_extractMetaDataGroup->checkedId()));
-        req.append(QStringLiteral("logSourceExchange"));
-        req.append(m_logSourceExchangeCheck->isChecked());
-        req.append(QStringLiteral("serverVerboseLog"));
-        req.append(m_serverVerboseCheck->isChecked());
-        req.append(QStringLiteral("btVerboseLog"));
-        req.append(m_btVerboseCheck->isChecked());
-        req.append(QStringLiteral("btPeerConnectLog"));
-        req.append(m_btPeerConnectCheck->isChecked());
-        req.append(QStringLiteral("hosterVerboseLog"));
-        req.append(m_hosterVerboseCheck->isChecked());
-        req.append(QStringLiteral("ed3kVerboseLog"));
-        req.append(m_ed3kVerboseCheck->isChecked());
-        req.append(QStringLiteral("usenetVerboseLog"));
-        req.append(m_usenetVerboseCheck->isChecked());
-        req.append(QStringLiteral("sharedFilesVerboseLog"));
-        req.append(m_sharedFilesVerboseCheck->isChecked());
-        req.append(QStringLiteral("ussVerboseLog"));
-        req.append(m_ussVerboseCheck->isChecked());
-        req.append(QStringLiteral("logBannedClients"));
-        req.append(m_logBannedClientsCheck->isChecked());
-        req.append(QStringLiteral("logRatingDescReceived"));
-        req.append(m_logRatingDescCheck->isChecked());
-        req.append(QStringLiteral("logSecureIdent"));
-        req.append(m_logSecureIdentCheck->isChecked());
-        req.append(QStringLiteral("logFilteredIPs"));
-        req.append(m_logFilteredIPsCheck->isChecked());
-        req.append(QStringLiteral("logFileSaving"));
-        req.append(m_logFileSavingCheck->isChecked());
-        req.append(QStringLiteral("logA4AF"));
-        req.append(m_logA4AFCheck->isChecked());
-        req.append(QStringLiteral("logUlDlEvents"));
-        req.append(m_logUlDlEventsCheck->isChecked());
-        req.append(QStringLiteral("logRawSocketPackets"));
-        req.append(m_logRawSocketPacketsCheck->isChecked());
-        req.append(QStringLiteral("logMemoryUsage"));
-        req.append(m_logMemoryUsageCheck->isChecked());
-        req.append(QStringLiteral("logWebServer"));
-        req.append(m_logWebServerCheck->isChecked());
-        req.append(QStringLiteral("logPublicIP"));
-        req.append(m_logPublicIPCheck->isChecked());
-        req.append(QStringLiteral("logFakeCheckShared"));
-        req.append(m_logFakeCheckSharedCheck->isChecked());
-        req.append(QStringLiteral("enableIpcLog"));
-        req.append(m_enableIpcLogCheck->isChecked());
-        req.append(QStringLiteral("showUsenetLog"));
-        req.append(m_showUsenetLogCheck->isChecked());
-        req.append(QStringLiteral("startCoreWithConsole"));
-        req.append(m_startCoreWithConsoleCheck->isChecked());
-        // USS
-        req.append(QStringLiteral("dynUpEnabled"));
-        req.append(m_dynUpEnabledCheck->isChecked());
-        req.append(QStringLiteral("minUpload"));
-        req.append(static_cast<qint64>(m_dynUpMinUploadSpin->value()));
-        req.append(QStringLiteral("dynUpPingTolerance"));
-        req.append(static_cast<qint64>(m_dynUpPingToleranceSpin->value()));
-        req.append(QStringLiteral("dynUpPingToleranceMs"));
-        req.append(static_cast<qint64>(m_dynUpPingToleranceMsSpin->value()));
-        req.append(QStringLiteral("dynUpUseMillisecondPingTolerance"));
-        req.append(m_dynUpRadioMs->isChecked());
-        req.append(QStringLiteral("dynUpGoingUpDivider"));
-        req.append(static_cast<qint64>(m_dynUpGoingUpSpin->value()));
-        req.append(QStringLiteral("dynUpGoingDownDivider"));
-        req.append(static_cast<qint64>(m_dynUpGoingDownSpin->value()));
-        req.append(QStringLiteral("dynUpNumberOfPings"));
-        req.append(static_cast<qint64>(m_dynUpNumPingsSpin->value()));
-        req.append(QStringLiteral("queueSize"));
-        req.append(static_cast<qint64>(m_queueSizeSlider->value()) * 100); // slider to count
-        req.append(QStringLiteral("uploadSlotTargetRate"));
-        req.append(static_cast<qint64>(slotRateValue()));
-        req.append(QStringLiteral("uploadUnderfillSlots"));
-        req.append(m_underfillSlotsCheck->isChecked());
-
-        req.append(QStringLiteral("allocFullFile"));
-        req.append(m_allocFullFileCheck->isChecked());
-#ifdef Q_OS_WIN
-        req.append(QStringLiteral("sparsePartFiles"));
-        req.append(m_sparsePartFilesCheck->isChecked());
-        req.append(QStringLiteral("resolveShellLinks"));
-        req.append(m_resolveShellLinksCheck->isChecked());
-        req.append(QStringLiteral("multiUserSharing"));
-        req.append(static_cast<qint64>(m_multiUserSharingGroup->checkedId()));
-#endif
-
-        // GUI-only settings (synced to daemon for YAML persistence)
-        // General page
-        req.append(QStringLiteral("promptOnExit"));
-        req.append(m_promptOnExitCheck->isChecked());
-        req.append(QStringLiteral("startMinimized"));
-        req.append(m_startMinimizedCheck->isChecked());
-        req.append(QStringLiteral("showSplashScreen"));
-        req.append(m_showSplashCheck->isChecked());
-        req.append(QStringLiteral("enableOnlineSignature"));
-        req.append(m_enableOnlineSigCheck->isChecked());
-#ifdef Q_OS_WIN
-        req.append(QStringLiteral("enableMiniMule"));
-        req.append(m_enableMiniMuleCheck->isChecked());
-#endif
-        req.append(QStringLiteral("preventStandby"));
-        req.append(m_preventStandbyCheck->isChecked());
-        req.append(QStringLiteral("versionCheckEnabled"));
-        req.append(m_versionCheckBox->isChecked());
-        req.append(QStringLiteral("versionCheckDays"));
-        req.append(static_cast<qint64>(m_versionCheckDaysSpin->value()));
-        req.append(QStringLiteral("bringToFrontOnLinkClick"));
-        req.append(m_bringToFrontCheck->isChecked());
-        req.append(QStringLiteral("language"));
-        req.append(m_langCombo->currentData().toString());
-        req.append(QStringLiteral("startWithOS"));
-        req.append(m_startWithOSCheck->isChecked());
-
-        // Display page
-        req.append(QStringLiteral("depth3D"));
-        req.append(static_cast<qint64>(m_depth3DSlider->value()));
-        req.append(QStringLiteral("tooltipDelay"));
-        req.append(static_cast<qint64>(m_tooltipDelaySpin->value()));
-        req.append(QStringLiteral("showTrayIcon"));
-        req.append(m_showTrayIconCheck->isChecked());
-        req.append(QStringLiteral("minimizeToTray"));
-        req.append(m_minimizeToTrayCheck->isChecked());
-        req.append(QStringLiteral("closeToTray"));
-        req.append(m_closeToTrayCheck->isChecked());
-        req.append(QStringLiteral("transferDoubleClick"));
-        req.append(m_transferDoubleClickCheck->isChecked());
-        req.append(QStringLiteral("showDwlPercentage"));
-        req.append(m_showDwlPercentageCheck->isChecked());
-        req.append(QStringLiteral("downloadBarMode"));
-        req.append(static_cast<qint64>(m_downloadBarModeCombo->currentIndex()));
-        req.append(QStringLiteral("simpleUploadBar"));
-        req.append(m_simpleUploadBarCheck->isChecked());
-        req.append(QStringLiteral("showNetworkNames"));
-        req.append(m_showNetworkNamesCheck->isChecked());
-        req.append(QStringLiteral("dateFormat"));   // web interface dates
-        req.append(static_cast<qint64>(m_dateFormatCombo->currentIndex()));
-        req.append(QStringLiteral("showActiveDownloadsBold"));
-        req.append(m_showActiveDownloadsBoldCheck->isChecked());
-        req.append(QStringLiteral("showRatesInTitle"));
-        req.append(m_showRatesInTitleCheck->isChecked());
-        req.append(QStringLiteral("showStatusBarFreeSpace"));
-        req.append(m_showStatusBarFreeSpaceCheck->isChecked());
-        req.append(QStringLiteral("showStatusBarSessionTotals"));
-        req.append(m_showStatusBarSessionTotalsCheck->isChecked());
-        req.append(QStringLiteral("showCatTabInfos"));
-        req.append(m_showCatTabInfosCheck->isChecked());
-        req.append(QStringLiteral("categoryTabLimit"));
-        req.append(static_cast<qint64>(m_categoryListCheck->isChecked() ? m_categoryTabLimitSpin->value() : 0));
-        req.append(QStringLiteral("categoryListGroups"));
-        req.append(m_categoryListGroupsCheck->isChecked());
-        req.append(QStringLiteral("autoRemoveFinishedDownloads"));
-        req.append(m_autoRemoveFinishedCheck->isChecked());
-        req.append(QStringLiteral("showTransToolbar"));
-        req.append(m_showTransToolbarCheck->isChecked());
-        req.append(QStringLiteral("showSpeedGraph"));
-        req.append(m_showSpeedGraphCheck->isChecked());
-        req.append(QStringLiteral("speedGraphTimeRangeMin"));
-        req.append(static_cast<qint64>(m_speedGraphTimeSpin->value()));
-        req.append(QStringLiteral("storeSearches"));
-        req.append(m_storeSearchesCheck->isChecked());
-        req.append(QStringLiteral("disableKnownClientList"));
-        req.append(m_disableKnownClientListCheck->isChecked());
-        req.append(QStringLiteral("disableQueueList"));
-        req.append(m_disableQueueListCheck->isChecked());
-        req.append(QStringLiteral("useAutoCompletion"));
-        req.append(m_useAutoCompletionCheck->isChecked());
-        req.append(QStringLiteral("useOriginalIcons"));
-        req.append(m_useOriginalIconsCheck->isChecked());
-        req.append(QStringLiteral("logFont"));
-        req.append(m_currentLogFont);
-
-        // Files page (GUI-only)
-        req.append(QStringLiteral("watchClipboard4ED2KLinks"));
-        req.append(m_watchClipboardCheck->isChecked());
-        req.append(QStringLiteral("useAdvancedCalcRemainingTime"));
-        req.append(m_advancedCalcRemainingCheck->isChecked());
-        req.append(QStringLiteral("videoPlayerCommand"));
-        req.append(m_videoPlayerCmdEdit->text());
-        req.append(QStringLiteral("videoPlayerArgs"));
-        req.append(m_videoPlayerArgsEdit->text());
-        req.append(QStringLiteral("autoCleanupFilenames"));
-        req.append(m_autoCleanupFilenamesCheck->isChecked());
-        req.append(QStringLiteral("filenameCleanups"));
-        req.append(m_filenameCleanups);
-
-        // Notifications page (GUI-side)
-        req.append(QStringLiteral("notifySoundType"));
-        req.append(static_cast<qint64>(m_soundGroup->checkedId()));
-        req.append(QStringLiteral("notifySoundFile"));
-        req.append(m_soundFileEdit->text());
-
-        // IRC page
-        req.append(QStringLiteral("ircServer"));
-        req.append(m_ircServerEdit->text());
-        req.append(QStringLiteral("ircNick"));
-        req.append(m_ircNickEdit->text());
-        req.append(QStringLiteral("ircUseChannelFilter"));
-        req.append(m_ircUseChannelFilterCheck->isChecked());
-        req.append(QStringLiteral("ircChannelFilter"));
-        req.append(m_ircChannelFilterNameEdit->text() + QLatin1Char('|')
-            + QString::number(m_ircChannelFilterUsersSpin->value()));
-        req.append(QStringLiteral("ircUsePerform"));
-        req.append(m_ircUsePerformCheck->isChecked());
-        req.append(QStringLiteral("ircPerformString"));
-        req.append(m_ircPerformEdit->text());
-        for (const IrcTreeOption& opt : kIrcTreeOptions) {
-            if (!opt.get)
-                continue;
-            req.append(QString::fromLatin1(opt.key));
-            req.append(ircTreeItem(opt.key)->checkState(0) == Qt::Checked);
-        }
-
-        // Messages page (GUI-only)
-        req.append(QStringLiteral("showSmileys"));
-        req.append(m_showSmileysCheck->isChecked());
-        req.append(QStringLiteral("indicateRatings"));
-        req.append(m_indicateRatingsCheck->isChecked());
-        req.append(QStringLiteral("chatSound"));
-        req.append(m_chatSoundCheck->isChecked());
-        req.append(QStringLiteral("chatAlert"));
-        req.append(static_cast<qint64>(m_chatAlertCombo->currentData().toInt()));
-        req.append(QStringLiteral("chatUnreadBadge"));
-        req.append(m_chatUnreadBadgeCheck->isChecked());
-        req.append(QStringLiteral("chatWebLinks"));
-        req.append(m_chatWebLinksCheck->isChecked());
-        req.append(QStringLiteral("chatModStar"));
-        req.append(m_chatModStarCheck->isChecked());
-        req.append(QStringLiteral("chatRoomPrivateMessages"));
-        req.append(m_chatRoomPrivateCheck->isChecked());
-        req.append(QStringLiteral("chatRoomMedia"));
-        req.append(m_chatRoomMediaCheck->isChecked());
-        req.append(QStringLiteral("chatRoomVideos"));
-        req.append(m_chatRoomVideosCheck->isChecked());
-
-        // ed3k group (Ed3kOptionsPages)
-        m_ed3kPages->appendTo(req);
-        if (m_ed3kPages->portJoined()) {   // ed3k on the one eD2K port (§14.1)
-            req.append(QStringLiteral("ed3kUdpPort"));
-            req.append(static_cast<qint64>(m_tcpPortSpin->value()));
-        }
-
-        // After OK the dialog is hidden: the port notice then goes to its parent
-        m_ipc->sendRequest(std::move(req), [self = QPointer<OptionsDialog>(this),
-                                            owner = QPointer<QWidget>(parentWidget()),
-                                            ipc = QPointer<IpcClient>(m_ipc)](
-                                               const Ipc::IpcMessage& resp) {
-            showPortChangeResult(self && self->isVisible() ? self.data() : owner.data(), resp,
-                                 [ipc] {
-                                     if (ipc)
-                                         ipc->sendRestart();
-                                 });
-            // Mirror the daemon's values: the daemon-side keys above only went over
-            // IPC, so GUI checks like the preview-parts menu item read stale copies (#96)
-            if (!ipc || !resp.isValid() || !resp.fieldBool(0))
-                return;
-            Ipc::IpcMessage get(Ipc::IpcMsgType::GetPreferences);
-            ipc->sendRequest(std::move(get), [ipc](const Ipc::IpcMessage& prefs) {
-                if (!prefs.isValid() || !prefs.fieldBool(0))
-                    return;
-                thePrefs.updateFromCbor(prefs.fieldMap(1));
-                if (ipc)
-                    emit ipc->preferencesMirrored();
-                // a network switched on or off claims or drops its file types (#121)
-                if (theUiState.firstStartWizardDone())
-                    applyDesktopIntegration();
-            });
-        });
+    // Core settings: the core is the only writer of preferences.yml
+    bool saved = true;
+    if (m_ipc) {
+        saved = sendCoreSettings();
     } else {
-        // Fallback: save locally
+        // No core at all: save locally
         m_ed3kPages->saveLocal();
         thePrefs.setNick(m_nickEdit->text());
         thePrefs.setMaxGraphDownloadRate(static_cast<uint32>(m_capacityDownloadSpin->value()));
@@ -9588,11 +8865,7 @@ void OptionsDialog::saveSettings()
         thePrefs.setMultiUserSharing(m_multiUserSharingGroup->checkedId());
 #endif
 
-        // Only persist locally when there is no daemon at all (not just
-        // a temporary disconnect).  If a daemon was configured (m_ipc != null)
-        // it is the sole owner of preferences.yml.
-        if (!m_ipc)
-            thePrefs.save();
+        thePrefs.save();
     }
 
     applyScheduleDetails();   // the open schedule counts without its own Apply (#3)
@@ -9665,6 +8938,7 @@ void OptionsDialog::saveSettings()
     // Apply settings to live statistics panel
     if (m_statsPanel)
         m_statsPanel->applySettings();
+    return saved;
 }
 
 // ---------------------------------------------------------------------------
@@ -10313,6 +9587,10 @@ void OptionsDialog::applyWizardResult(const QCborMap& applied)
             applied.value(QLatin1StringView("showExtControls")).toBool());
 
     m_loading = wasLoading;
+    const QHash<QString, QCborValue> shown = settingsByKey(coreSettings());
+    for (const QCborValue& key : applied.keys())
+        if (const auto it = shown.constFind(key.toString()); it != shown.cend())
+            m_savedSettings.insert(it.key(), it.value());
 }
 
 void OptionsDialog::fillDaemonSettingsFromPrefs()
@@ -10418,7 +9696,7 @@ void OptionsDialog::openPortTest(QPushButton* button)
     // host than this GUI, in which case our own addresses would be the wrong ones to test.
     const auto browser = [this, tcp, udp] { PortTest::open(m_ipc, this, tcp, udp); };
     // Always the ports the core listens on (#156, #340): nothing answers on edited, unsaved ones
-    PortTest::NetworkTest::run(m_ipc, this, button, PortTest::Network::Ed2k, browser);
+    PortTest::NetworkTest::run(m_ipc, this, button, PortTest::Network::Ed2k, /*others*/ true, browser);
 }
 
 void OptionsDialog::openRouterPage()
@@ -11376,6 +10654,7 @@ void OptionsDialog::reloadPreferencesFile()
                                  tr("Reload failed: %1").arg(reload.fieldString(1)));
             return;
         }
+        showPrefSaveResult(self, reload);
         const QCborArray changed = reload.fieldMap(1).value(QStringLiteral("changed")).toArray();
         showPortChangeResult(self, reload, [ipc] {
             if (ipc)
@@ -11405,10 +10684,7 @@ void OptionsDialog::reloadPreferencesFile()
                 emit ipc->preferencesMirrored();
             if (!self)
                 return;
-            self->m_loading = true;
-            self->fillDaemonSettings(prefs.fieldMap(1));
-            self->m_loading = false;
-            self->m_applyBtn->setEnabled(false);
+            self->showCoreValues(prefs.fieldMap(1));
         });
     });
 }
@@ -11824,6 +11100,908 @@ void OptionsDialog::updateIndexerKeyHint()
     case StoredSecret::AskAgain: hint = tr("(please enter the key again)"); break;
     }
     m_indexerApiKeyEdit->setPlaceholderText(hint);
+}
+
+Ipc::IpcMessage OptionsDialog::coreSettings() const
+{
+    Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
+    req.append(QStringLiteral("nick"));
+    req.append(m_nickEdit->text());
+
+    // Connection page
+    req.append(QStringLiteral("maxGraphDownloadRate"));
+    req.append(static_cast<qint64>(m_capacityDownloadSpin->value()));
+    req.append(QStringLiteral("maxGraphUploadRate"));
+    req.append(static_cast<qint64>(m_capacityUploadSpin->value()));
+    req.append(QStringLiteral("maxDownload"));
+    req.append(static_cast<qint64>(m_downloadLimitCheck->isChecked() ? m_downloadLimitSlider->value() : 0));
+    req.append(QStringLiteral("maxUpload"));
+    req.append(static_cast<qint64>(m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value() : 0));
+    req.append(QStringLiteral("globalLimitUsenet"));
+    req.append(m_limitUsenetCheck->isChecked());
+    req.append(QStringLiteral("globalLimitBt"));
+    req.append(m_limitBtCheck->isChecked());
+    req.append(QStringLiteral("globalLimitHoster"));
+    req.append(m_limitHosterCheck->isChecked());
+    req.append(QStringLiteral("port"));
+    req.append(static_cast<qint64>(m_tcpPortSpin->value()));
+    req.append(QStringLiteral("udpPort"));
+    req.append(static_cast<qint64>(udpPortValue()));
+    req.append(QStringLiteral("randomizePortsAtStart"));
+    req.append(m_randomPortsCheck->isChecked());
+    req.append(QStringLiteral("randomPortMin"));
+    req.append(static_cast<qint64>(m_randomPortMinSpin->value()));
+    req.append(QStringLiteral("randomPortMax"));
+    req.append(static_cast<qint64>(m_randomPortMaxSpin->value()));
+    req.append(QStringLiteral("enableUPnP"));
+    req.append(m_upnpCheck->isChecked());
+    req.append(QStringLiteral("bindAddress"));
+    req.append(comboSelection(m_bindInterfaceCombo));
+    req.append(QStringLiteral("maxSourcesPerFile"));
+    req.append(static_cast<qint64>(m_maxSourcesSpin->value()));
+    req.append(QStringLiteral("maxConnections"));
+    req.append(static_cast<qint64>(m_maxConnectionsSpin->value()));
+    req.append(QStringLiteral("autoConnect"));
+    req.append(m_autoConnectCheck->isChecked());
+    req.append(QStringLiteral("reconnect"));
+    req.append(m_reconnectCheck->isChecked());
+    req.append(QStringLiteral("connectionChecker"));
+    req.append(m_connCheckerCheck->isChecked());
+    req.append(QStringLiteral("connectionCheckerUrl"));
+    req.append(m_connCheckerUrlEdit->text().trimmed());
+    req.append(QStringLiteral("showOverhead"));
+    req.append(m_overheadCheck->isChecked());
+    req.append(QStringLiteral("kadEnabled"));
+    req.append(m_kadEnabledCheck->isChecked());
+    req.append(QStringLiteral("schedulerEnabled"));
+    req.append(m_schedEnabledCheck->isChecked());
+    req.append(QStringLiteral("networkED2K"));
+    req.append(m_ed2kEnabledCheck->isChecked());
+    req.append(QStringLiteral("ipv6UsePrivacyAddress"));
+    req.append(m_ipv6PrivacyAddressCheck->isChecked());
+
+    // Server page
+    req.append(QStringLiteral("safeServerConnect"));
+    req.append(m_safeServerConnectCheck->isChecked());
+    req.append(QStringLiteral("natTraversal"));
+    req.append(m_natTraversalCheck->isChecked());
+    req.append(QStringLiteral("natDialUnlistedServers"));
+    req.append(m_natDialUnlistedCheck->isChecked());
+    req.append(QStringLiteral("autoConnectStaticOnly"));
+    req.append(m_autoConnectStaticOnlyCheck->isChecked());
+    req.append(QStringLiteral("useServerPriorities"));
+    req.append(m_useServerPrioritiesCheck->isChecked());
+    req.append(QStringLiteral("addServersFromServer"));
+    req.append(m_addServersFromServerCheck->isChecked());
+    req.append(QStringLiteral("useUserSortedServerList"));
+    req.append(m_useUserSortedServerListCheck->isChecked());
+    req.append(QStringLiteral("addServersFromClients"));
+    req.append(m_addServersFromClientsCheck->isChecked());
+    req.append(QStringLiteral("deadServerRetries"));
+    req.append(static_cast<qint64>(m_deadServerRetriesSpin->value()));
+    req.append(QStringLiteral("removeDeadServers"));
+    req.append(m_removeDeadServersCheck->isChecked());
+    req.append(QStringLiteral("globalSearchMaxFiles"));
+    req.append(static_cast<qint64>(m_globalSearchMaxFilesSpin->value()));
+    req.append(QStringLiteral("autoUpdateServerList"));
+    req.append(m_autoUpdateServerListCheck->isChecked());
+    req.append(QStringLiteral("serverListURLs"));
+    req.append(QCborArray::fromStringList(m_serverListURLs));
+    req.append(QStringLiteral("smartLowIdCheck"));
+    req.append(m_smartLowIdCheck->isChecked());
+    req.append(QStringLiteral("serverPreferIPv6"));
+    req.append(m_serverPreferIPv6Check->isChecked());
+    req.append(QStringLiteral("reachabilityWatch"));
+    req.append(m_reachabilityWatchCheck->isChecked());
+    req.append(QStringLiteral("manualServerHighPriority"));
+    req.append(m_manualHighPrioCheck->isChecked());
+
+    // Proxy page
+    req.append(QStringLiteral("proxyType"));
+    req.append(static_cast<qint64>(m_proxyEnableCheck->isChecked() ? m_proxyTypeCombo->currentIndex() : 0));
+    req.append(QStringLiteral("proxyHost"));
+    req.append(m_proxyHostEdit->text());
+    req.append(QStringLiteral("proxyPort"));
+    req.append(static_cast<qint64>(m_proxyPortSpin->value()));
+    req.append(QStringLiteral("proxyEnablePassword"));
+    req.append(m_proxyAuthCheck->isChecked());
+    req.append(QStringLiteral("proxyUser"));
+    req.append(m_proxyUserEdit->text());
+    req.append(QStringLiteral("proxyPassword"));
+    req.append(m_proxyPasswordEdit->text());
+    req.append(QStringLiteral("usenetUseProxy"));
+    req.append(m_proxyUsenetCheck->isChecked());
+    req.append(QStringLiteral("proxyDohUrls"));
+    req.append(QCborArray::fromStringList(proxyDohCustomUrls()));
+    const QString dohUrl = proxyDohUrlFromCombo();
+    req.append(QStringLiteral("proxyDohUrl"));
+    req.append(dohUrl.isEmpty() || isValidDohUrl(dohUrl) ? dohUrl : defaultDohUrl());
+
+    // Directories page
+    req.append(QStringLiteral("incomingDir"));
+    req.append(m_incomingDirEdit->text());
+    req.append(QStringLiteral("tempDirs"));
+    req.append(QCborArray::fromStringList(tempDirsFromEdit()));
+    req.append(QStringLiteral("sharedDirsEdit"));
+    req.append(m_folderTreeModel->sharedDirsEdit().toCbor());
+
+    // Files page (daemon-side)
+    req.append(QStringLiteral("addNewFilesPaused"));
+    req.append(m_addFilesPausedCheck->isChecked());
+    req.append(QStringLiteral("useSaveLoadSources"));
+    req.append(m_saveLoadSourcesCheck->isChecked());
+    req.append(QStringLiteral("autoDownloadPriority"));
+    req.append(m_autoDownloadPrioCheck->isChecked());
+    req.append(QStringLiteral("autoSharedFilesPriority"));
+    req.append(m_autoSharedFilesPrioCheck->isChecked());
+    req.append(QStringLiteral("transferFullChunks"));
+    req.append(m_transferFullChunksCheck->isChecked());
+    req.append(QStringLiteral("previewPrio"));
+    req.append(m_previewPrioCheck->isChecked());
+    req.append(QStringLiteral("downloadSeeking"));
+    req.append(m_downloadSeekingCheck->isChecked());
+    req.append(QStringLiteral("previewSkipsGaps"));
+    req.append(m_previewSkipsGapsCheck->isChecked());
+    req.append(QStringLiteral("startNextPausedFile"));
+    req.append(m_startNextPausedCheck->isChecked());
+    req.append(QStringLiteral("startNextPausedFileSameCat"));
+    req.append(m_preferSameCatCheck->isChecked());
+    req.append(QStringLiteral("startNextPausedFileOnlySameCat"));
+    req.append(m_onlySameCatCheck->isChecked());
+    req.append(QStringLiteral("rememberDownloadedFiles"));
+    req.append(m_rememberDownloadedCheck->isChecked());
+    req.append(QStringLiteral("rememberCancelledFiles"));
+    req.append(m_rememberCancelledCheck->isChecked());
+    req.append(QStringLiteral("autoRenameToMajorityName"));
+    req.append(m_autoRenameMajorityCheck->isChecked());
+    req.append(QStringLiteral("watchSharedDirs"));
+    req.append(m_watchSharedDirsCheck->isChecked());
+    req.append(QStringLiteral("sharedDirsPollMinutes"));
+    req.append(static_cast<qint64>(m_sharedDirsPollSpin->value()));
+    req.append(QStringLiteral("seenFileIndex"));
+    req.append(m_seenFileIndexCheck->isChecked());
+    req.append(QStringLiteral("archivePasswords"));
+    req.append(QCborArray::fromStringList(archivePasswordLines()));
+    req.append(QStringLiteral("skippedShareExtensions"));
+    req.append(QCborArray::fromStringList(skippedShareExtensionList()));
+    req.append(QStringLiteral("archiveRecursiveExtract"));
+    req.append(m_archiveRecursiveCheck->isChecked());
+
+    // Notifications page (daemon-side)
+    req.append(QStringLiteral("notifyOnLog"));
+    req.append(m_notifyLogCheck->isChecked());
+    req.append(QStringLiteral("notifyOnChat"));
+    req.append(m_notifyChatCheck->isChecked());
+    req.append(QStringLiteral("notifyOnChatMsg"));
+    req.append(m_notifyChatMsgCheck->isChecked());
+    req.append(QStringLiteral("notifyOnDownloadAdded"));
+    req.append(m_notifyDownloadAddedCheck->isChecked());
+    req.append(QStringLiteral("notifyOnDownloadFinished"));
+    req.append(m_notifyDownloadFinishedCheck->isChecked());
+    req.append(QStringLiteral("notifyOpenFinishedOnClick"));
+    req.append(m_notifyOpenFinishedCheck->isChecked());
+    req.append(QStringLiteral("notifyOnNewVersion"));
+    req.append(m_notifyNewVersionCheck->isChecked());
+    req.append(QStringLiteral("notifyOnUrgent"));
+    req.append(m_notifyUrgentCheck->isChecked());
+    req.append(QStringLiteral("notifyEmailEnabled"));
+    req.append(m_emailEnabledCheck->isChecked());
+    req.append(QStringLiteral("notifyEmailSmtpServer"));
+    req.append(m_smtpServer);
+    req.append(QStringLiteral("notifyEmailSmtpPort"));
+    req.append(static_cast<qint64>(m_smtpPort));
+    req.append(QStringLiteral("notifyEmailSmtpAuth"));
+    req.append(static_cast<qint64>(m_smtpAuth));
+    req.append(QStringLiteral("notifyEmailSmtpSecurity"));
+    req.append(static_cast<qint64>(m_smtpSecurity));
+    req.append(QStringLiteral("notifyEmailSmtpUser"));
+    req.append(m_smtpUser);
+    req.append(QStringLiteral("notifyEmailSmtpPassword"));
+    req.append(m_smtpPassword);
+    req.append(QStringLiteral("notifyEmailRecipient"));
+    req.append(m_emailRecipientEdit->text());
+    req.append(QStringLiteral("notifyEmailSender"));
+    req.append(m_emailSenderEdit->text());
+
+    // Messages and Comments page (daemon-side)
+    req.append(QStringLiteral("msgOnlyFriends"));
+    req.append(m_msgFriendsOnlyCheck->isChecked());
+    req.append(QStringLiteral("enableSpamFilter"));
+    req.append(m_advancedSpamFilterCheck->isChecked());
+    req.append(QStringLiteral("useChatCaptchas"));
+    req.append(m_requireCaptchaCheck->isChecked());
+    req.append(QStringLiteral("messageFilter"));
+    req.append(m_messageFilterEdit->text());
+    req.append(QStringLiteral("commentFilter"));
+    req.append(m_commentFilterEdit->text());
+
+    // Security page (daemon-side)
+    req.append(QStringLiteral("ipFilterEnabled"));
+    req.append(m_ipFilterEnabledCheck->isChecked());
+    req.append(QStringLiteral("filterServerByIP"));
+    req.append(m_filterServersByIPCheck->isChecked());
+    req.append(QStringLiteral("ipFilterLevel"));
+    req.append(static_cast<qint64>(m_ipFilterLevelSpin->value()));
+    req.append(QStringLiteral("viewSharedFilesAccess"));
+    req.append(static_cast<qint64>(m_viewSharedGroup->checkedId()));
+    req.append(QStringLiteral("ed3kBrowseAccess"));
+    req.append(static_cast<qint64>(m_ed3kBrowseGroup->checkedId()));
+    req.append(QStringLiteral("ed3kBrowseAnon"));
+    req.append(m_ed3kBrowseAnonCheck->isChecked());
+    req.append(QStringLiteral("cryptLayerSupported"));
+    req.append(!m_cryptLayerDisableCheck->isChecked());
+    req.append(QStringLiteral("cryptLayerRequested"));
+    req.append(m_cryptLayerRequestedCheck->isChecked());
+    req.append(QStringLiteral("cryptLayerRequired"));
+    req.append(m_cryptLayerRequiredCheck->isChecked());
+    req.append(QStringLiteral("natTraversalStrictObfuscation"));
+    req.append(m_natTraversalStrictObfuscationCheck->isChecked());
+    req.append(QStringLiteral("useSecureIdent"));
+    req.append(m_useSecureIdentCheck->isChecked());
+    req.append(QStringLiteral("enableSearchResultFilter"));
+    req.append(m_enableSearchResultFilterCheck->isChecked());
+    req.append(QStringLiteral("antiLeecher"));
+    req.append(m_antiLeecherCheck->isChecked());
+    req.append(QStringLiteral("antiLeecherLevel"));
+    req.append(static_cast<qint64>(m_antiLeecherLevelCombo->currentIndex()));
+    req.append(QStringLiteral("clientAnalyzer"));
+    req.append(m_clientAnalyzerCheck->isChecked());
+    req.append(QStringLiteral("ipFilterUpdateUrl"));
+    req.append(urlPrefFieldValue(m_ipFilterUpdateUrlEdit,
+                                 Preferences::kDefaultIpFilterUpdateUrl));
+    req.append(QStringLiteral("ipFilterAutoUpdate"));
+    req.append(m_ipFilterAutoUpdateCheck->isChecked());
+    req.append(QStringLiteral("ipFilterUpdateDays"));
+    req.append(static_cast<qint64>(m_ipFilterUpdateDaysSpin->value()));
+
+    // Display page: IP2Country download (daemon-side)
+    req.append(QStringLiteral("geoIpSource"));
+    req.append(static_cast<qint64>(geoIpSourceSelection()));
+    req.append(QStringLiteral("geoIpAccountId"));
+    req.append(m_geoIpAccountEdit->text().trimmed());
+    req.append(QStringLiteral("geoIpLicenseKey"));
+    req.append(m_geoIpLicenseEdit->text().trimmed());
+    req.append(QStringLiteral("geoIpAutoUpdate"));
+    req.append(m_geoIpAutoUpdateCheck->isChecked());
+
+    // Usenet page. The server list goes over SetNewsServers=721 instead --
+    // it carries credentials and has its own keep-the-stored-password rule.
+    req.append(QStringLiteral("usenetEnabled"));
+    req.append(m_usenetEnabledCheck->isChecked());
+    req.append(QStringLiteral("usenetSingleTransfer"));
+    req.append(m_usenetSingleCheck->isChecked());
+    req.append(QStringLiteral("usenetRetryIntervalSeconds"));
+    req.append(static_cast<qint64>(m_usenetRetrySpin->value()));
+    req.append(QStringLiteral("usenetDownloadSharePercent"));
+    req.append(static_cast<qint64>(m_usenetShareSpin->value()));
+    req.append(QStringLiteral("usenetMaxDownloadKb"));
+    req.append(static_cast<qint64>(m_usenetMaxDownSpin->value()));
+    req.append(QStringLiteral("usenetPar2Repair"));
+    req.append(m_usenetPar2Check->isChecked());
+    req.append(QStringLiteral("usenetPar2RenameFiles"));
+    req.append(m_usenetRenameCheck->isChecked());
+    req.append(QStringLiteral("usenetUnpack"));
+    req.append(m_usenetUnpackCheck->isChecked());
+    req.append(QStringLiteral("usenetDirectUnpack"));
+    req.append(m_usenetDirectUnpackCheck->isChecked());
+    req.append(QStringLiteral("usenetEncryptedPreview"));
+    req.append(m_usenetEncryptedPreviewCheck->isChecked());
+    req.append(QStringLiteral("usenetExternalUnpacker"));
+    req.append(m_usenetUnpackerEdit->text().trimmed());
+    req.append(QStringLiteral("usenetCleanupAfterUnpack"));
+    req.append(m_usenetCleanupCheck->isChecked());
+    req.append(QStringLiteral("usenetSfvCheck"));
+    req.append(m_usenetSfvCheck->isChecked());
+    req.append(QStringLiteral("usenetDirect"));
+    req.append(m_usenetDirectCheck->isChecked());
+    req.append(QStringLiteral("usenetShareFiles"));
+    req.append(m_usenetShareCheck->isChecked());
+    req.append(QStringLiteral("usenetUnrepairableAction"));
+    req.append(static_cast<qint64>(m_usenetUnrepairableCombo->currentIndex()));
+    req.append(QStringLiteral("usenetDeobfuscateNames"));
+    req.append(m_usenetDeobfuscateCheck->isChecked());
+    req.append(QStringLiteral("usenetPropagationDelayMinutes"));
+    req.append(static_cast<qint64>(m_usenetPropagationSpin->value()));
+    req.append(QStringLiteral("usenetEpisodeDupes"));
+    req.append(static_cast<qint64>(m_usenetEpisodeDupesCombo->currentIndex()));
+    req.append(QStringLiteral("usenetRetryOtherNzb"));
+    req.append(m_usenetRetryOtherNzbCheck->isChecked());
+    req.append(QStringLiteral("usenetUnwantedAction"));
+    req.append(static_cast<qint64>(m_usenetUnwantedCombo->currentIndex()));
+    req.append(QStringLiteral("usenetUnwantedExtensions"));
+    req.append(m_usenetUnwantedEdit->text().trimmed());
+    req.append(QStringLiteral("usenetHealthCheck"));
+    req.append(static_cast<qint64>(m_usenetHealthCombo->currentIndex()));
+    req.append(QStringLiteral("usenetHealthMinPercent"));
+    req.append(static_cast<qint64>(m_usenetHealthMinSpin->value()));
+    req.append(QStringLiteral("usenetAutoAddPaused"));
+    req.append(m_usenetAutoPausedCheck->isChecked());
+    req.append(QStringLiteral("usenetMetaSelectedFileOnly"));
+    req.append(m_usenetSelectedFileOnlyCheck->isChecked());
+    req.append(QStringLiteral("usenetWatchDir"));
+    req.append(m_usenetWatchDirEdit->text().trimmed());
+    req.append(QStringLiteral("usenetDownloadDir"));
+    req.append(m_usenetDownloadDirEdit->text().trimmed());
+
+    // Indexers page. The account list goes over SetIndexers=701 instead --
+    // it carries API keys and has its own keep-the-stored-key rule.
+    req.append(QStringLiteral("indexerResultLimit"));
+    req.append(static_cast<qint64>(m_indexerLimitSpin->value()));
+    req.append(QStringLiteral("indexerMaxPages"));
+    req.append(static_cast<qint64>(m_indexerPagesSpin->value()));
+    req.append(QStringLiteral("indexerTimeoutSeconds"));
+    req.append(static_cast<qint64>(m_indexerTimeoutSpin->value()));
+    req.append(QStringLiteral("indexerCapsRefreshDays"));
+    req.append(static_cast<qint64>(m_indexerCapsRefreshSpin->value()));
+    req.append(QStringLiteral("indexerEnhanceFeed"));
+    req.append(m_feedEnhanceCheck->isChecked());
+    req.append(QStringLiteral("indexerFeedFileLinks"));
+    req.append(m_feedFileLinksCheck->isChecked());
+
+#ifdef EMULE_HAVE_BITTORRENT
+    // BitTorrent page
+    req.append(QStringLiteral("btEnabled"));
+    req.append(m_btEnabledCheck->isChecked());
+    req.append(QStringLiteral("btSingleTransfer"));
+    req.append(m_btSingleCheck->isChecked());
+    req.append(QStringLiteral("btPeersInTransfers"));
+    req.append(m_btPeersCheck->isChecked());
+    req.append(QStringLiteral("btListenPort"));
+    req.append(static_cast<qint64>(m_btPortSpin->value()));
+    req.append(QStringLiteral("btDownloadDir"));
+    req.append(m_btDownloadDirEdit->text().trimmed());
+    req.append(QStringLiteral("btStopAfterMetadata"));
+    req.append(m_btStopAfterMetadataCheck->isChecked());
+    req.append(QStringLiteral("btDefaultTrackers"));
+    req.append(QCborArray::fromStringList(m_btDefaultTrackers));
+    req.append(QStringLiteral("btWatchDir"));
+    req.append(m_btWatchDirEdit->text().trimmed());
+    req.append(QStringLiteral("btShareMode"));
+    req.append(qint64(m_btShareGroup->checkedId()));
+    req.append(QStringLiteral("btMetaSelectedFileOnly"));
+    req.append(m_btSelectedFileOnlyCheck->isChecked());
+    req.append(QStringLiteral("btMaxDownloadKb"));
+    req.append(static_cast<qint64>(m_btMaxDownSpin->value()));
+    req.append(QStringLiteral("btMaxUploadKb"));
+    req.append(static_cast<qint64>(m_btMaxUpSpin->value()));
+    req.append(QStringLiteral("btDht"));
+    req.append(m_btDhtCheck->isChecked());
+    req.append(QStringLiteral("btLsd"));
+    req.append(m_btLsdCheck->isChecked());
+    req.append(QStringLiteral("btPex"));
+    req.append(m_btPexCheck->isChecked());
+    req.append(QStringLiteral("btAnnounceToAll"));
+    req.append(m_btAnnounceToAllCheck->isChecked());
+    req.append(QStringLiteral("btEncryption"));
+    req.append(static_cast<qint64>(std::max(0, m_btEncryptionGroup->checkedId())));
+    req.append(QStringLiteral("btMaxActiveDownloads"));
+    req.append(static_cast<qint64>(m_btMaxActiveDownSpin->value()));
+    req.append(QStringLiteral("btMaxActiveSeeds"));
+    req.append(static_cast<qint64>(m_btMaxActiveSeedSpin->value()));
+    req.append(QStringLiteral("btSeedRatioPercent"));
+    req.append(static_cast<qint64>(qRound(m_btSeedRatioSpin->value() * 100.0)));
+    req.append(QStringLiteral("btSeedTimeLimitMinutes"));
+    req.append(static_cast<qint64>(m_btSeedTimeSpin->value()));
+    req.append(QStringLiteral("btSeedMinSeeds"));
+    req.append(static_cast<qint64>(m_btSeedMinSeedsSpin->value()));
+    req.append(QStringLiteral("btPortMapping"));
+    req.append(m_btPortMappingCheck->isChecked());
+    req.append(QStringLiteral("btMaxConnections"));
+    req.append(static_cast<qint64>(m_btMaxConnSpin->value()));
+    req.append(QStringLiteral("btMaxConnectionsPerTorrent"));
+    req.append(static_cast<qint64>(m_btMaxConnPerTorrentSpin->value()));
+    req.append(QStringLiteral("btMaxUploads"));
+    req.append(static_cast<qint64>(m_btMaxUploadsSpin->value()));
+    req.append(QStringLiteral("btMaxUploadsPerTorrent"));
+    req.append(static_cast<qint64>(m_btMaxUploadsPerTorrentSpin->value()));
+    req.append(QStringLiteral("btDownloadSharePercent"));
+    req.append(static_cast<qint64>(m_btDownShareSpin->value()));
+    req.append(QStringLiteral("btUploadSharePercent"));
+    req.append(static_cast<qint64>(m_btUpShareSpin->value()));
+    m_btI2pPage->appendTo(req);
+    m_btSecurityPage->appendTo(req);
+#endif
+
+    m_integrationsPage->appendTo(req);
+    m_uploadsPage->appendTo(req);
+    m_automationPage->appendTo(req);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadPage->appendTo(req);
+#endif
+
+    // Web Interface page
+    req.append(QStringLiteral("webServerEnabled"));
+    req.append(m_webEnabledCheck->isChecked());
+    req.append(QStringLiteral("webServerRestApiEnabled"));
+    req.append(m_webRestApiCheck->isChecked());
+    req.append(QStringLiteral("webServerMcpEnabled"));
+    req.append(m_webMcpCheck->isChecked());
+    req.append(QStringLiteral("webServerMcpReadOnly"));
+    req.append(m_webMcpReadOnlyCheck->isChecked());
+    req.append(QStringLiteral("webServerWebsitePlayground"));
+    req.append(m_webPlaygroundCheck->isChecked());
+    req.append(QStringLiteral("webServerGzipEnabled"));
+    req.append(m_webGzipCheck->isChecked());
+    req.append(QStringLiteral("webServerUPnP"));
+    req.append(m_webUPnPCheck->isChecked());
+    req.append(QStringLiteral("webServerPort"));
+    req.append(static_cast<qint64>(m_webPortSpin->value()));
+    // An address that does not parse is not sent; the stored one stays.
+    if (const QString listen = comboSelection(m_webListenCombo);
+        listen.isEmpty() || !QHostAddress(listen).isNull()) {
+        req.append(QStringLiteral("webServerListenAddress"));
+        req.append(listen);
+    }
+    req.append(QStringLiteral("webServerTemplatePath"));
+    req.append(m_webTemplateEdit->text());
+    req.append(QStringLiteral("webServerSessionTimeout"));
+    req.append(static_cast<qint64>(m_webSessionTimeoutSpin->value()));
+    req.append(QStringLiteral("webServerHttpsEnabled"));
+    req.append(m_webHttpsCheck->isChecked());
+    req.append(QStringLiteral("webServerCertPath"));
+    req.append(m_webCertEdit->text());
+    req.append(QStringLiteral("webServerKeyPath"));
+    req.append(m_webKeyEdit->text());
+    req.append(QStringLiteral("webServerApiKey"));
+    req.append(m_webApiKeyEdit->text());
+    // Only send password if user typed something (hash it SHA-256 before sending)
+    if (!m_webAdminPasswordEdit->text().isEmpty()) {
+        QByteArray hash = QCryptographicHash::hash(
+            m_webAdminPasswordEdit->text().toUtf8(), QCryptographicHash::Sha256);
+        req.append(QStringLiteral("webServerAdminPassword"));
+        req.append(QString::fromLatin1(hash.toHex()));
+    }
+    req.append(QStringLiteral("webServerAdminAllowHiLevFunc"));
+    req.append(m_webAdminHiLevCheck->isChecked());
+    req.append(QStringLiteral("webServerGuestEnabled"));
+    req.append(m_webGuestEnabledCheck->isChecked());
+    if (!m_webGuestPasswordEdit->text().isEmpty()) {
+        QByteArray hash = QCryptographicHash::hash(
+            m_webGuestPasswordEdit->text().toUtf8(), QCryptographicHash::Sha256);
+        req.append(QStringLiteral("webServerGuestPassword"));
+        req.append(QString::fromLatin1(hash.toHex()));
+    }
+
+    // Statistics page
+    req.append(QStringLiteral("graphsUpdateSec"));
+    req.append(static_cast<qint64>(m_statsGraphUpdateSlider->value()));
+    req.append(QStringLiteral("statsAverageMinutes"));
+    req.append(static_cast<qint64>(m_statsAvgTimeSlider->value()));
+    req.append(QStringLiteral("statsUpdateSec"));
+    req.append(static_cast<qint64>(m_statsTreeUpdateSlider->value()));
+    req.append(QStringLiteral("fillGraphs"));
+    req.append(m_statsFillGraphsCheck->isChecked());
+    req.append(QStringLiteral("statsConnectionsMax"));
+    req.append(static_cast<qint64>(m_statsYScaleSpin->value()));
+    {
+        static constexpr int ratioValues[] = {1, 2, 3, 4, 5, 10, 20};
+        int ri = m_statsRatioCombo->currentIndex();
+        req.append(QStringLiteral("statsConnectionsRatio"));
+        req.append(static_cast<qint64>(ri >= 0 && ri < 7 ? ratioValues[ri] : 3));
+    }
+
+    // Extended page
+    req.append(QStringLiteral("maxConsPerFive"));
+    req.append(static_cast<qint64>(m_maxConPerFiveSpin->value()));
+    req.append(QStringLiteral("maxHalfConnections"));
+    req.append(static_cast<qint64>(m_maxHalfOpenSpin->value()));
+    req.append(QStringLiteral("maxServedBuddies"));
+    req.append(static_cast<qint64>(m_maxServedBuddiesSpin->value()));
+    req.append(QStringLiteral("serverKeepAliveTimeout"));
+    req.append(static_cast<qint64>(m_serverKeepAliveSpin->value()) * 60000); // min to ms
+    req.append(QStringLiteral("filterLANIPs"));
+    req.append(m_filterLANIPsCheck->isChecked());
+    req.append(QStringLiteral("checkDiskspace"));
+    req.append(m_checkDiskspaceCheck->isChecked());
+    req.append(QStringLiteral("minFreeDiskSpace"));
+    req.append(static_cast<qint64>(m_minFreeDiskSpaceSpin->value()) * 1024 * 1024); // MB to bytes
+    req.append(QStringLiteral("logToDiskCore"));
+    req.append(m_logToDiskCoreCheck->isChecked());
+    req.append(QStringLiteral("logToDiskGui"));
+    req.append(m_logToDiskGuiCheck->isChecked());
+    req.append(QStringLiteral("verbose"));
+    req.append(m_verboseCheck->isChecked());
+    req.append(QStringLiteral("closeUPnPOnExit"));
+    req.append(m_closeUPnPCheck->isChecked());
+    req.append(QStringLiteral("portMapProtocols"));
+    req.append(static_cast<qint64>(portMapProtocolMask()));
+    req.append(QStringLiteral("portMapIPv6"));
+    req.append(m_portMapIPv6Check->isChecked());
+    req.append(QStringLiteral("portMapLeaseSecs"));
+    req.append(static_cast<qint64>(m_portMapLeaseSpin->value()));
+    req.append(QStringLiteral("fileBufferSize"));
+    req.append(static_cast<qint64>(m_fileBufferSlider->value()) * 16384); // slider to bytes
+    req.append(QStringLiteral("useCreditSystem"));
+    req.append(m_useCreditSystemCheck->isChecked());
+    req.append(QStringLiteral("rememberUploadQueue"));
+    req.append(m_rememberUploadQueueCheck->isChecked());
+    req.append(QStringLiteral("a4afSaveCpu"));
+    req.append(m_a4afSaveCpuCheck->isChecked());
+    req.append(QStringLiteral("disableEd2k"));
+    req.append(m_disableEd2kCheck->isChecked());
+    req.append(QStringLiteral("autoArchivePreviewStart"));
+    req.append(!m_disableArchPreviewCheck->isChecked());
+    req.append(QStringLiteral("ed2kHostname"));
+    req.append(m_ed2kHostnameEdit->text());
+    req.append(QStringLiteral("ed2kLinkAdvertiseIPv6"));
+    req.append(m_ed2kLinkAdvertiseIPv6Check->isChecked());
+    req.append(QStringLiteral("showExtControls"));
+    req.append(m_showExtControlsCheck->isChecked());
+    req.append(QStringLiteral("commitFiles"));
+    req.append(static_cast<qint64>(m_commitFilesGroup->checkedId()));
+    req.append(QStringLiteral("hashingDiskLoad"));
+    req.append(static_cast<qint64>(m_hashingDiskLoadSpin->value()));
+    req.append(QStringLiteral("extractMetaData"));
+    req.append(static_cast<qint64>(m_extractMetaDataGroup->checkedId()));
+    req.append(QStringLiteral("logSourceExchange"));
+    req.append(m_logSourceExchangeCheck->isChecked());
+    req.append(QStringLiteral("serverVerboseLog"));
+    req.append(m_serverVerboseCheck->isChecked());
+    req.append(QStringLiteral("btVerboseLog"));
+    req.append(m_btVerboseCheck->isChecked());
+    req.append(QStringLiteral("btPeerConnectLog"));
+    req.append(m_btPeerConnectCheck->isChecked());
+    req.append(QStringLiteral("hosterVerboseLog"));
+    req.append(m_hosterVerboseCheck->isChecked());
+    req.append(QStringLiteral("ed3kVerboseLog"));
+    req.append(m_ed3kVerboseCheck->isChecked());
+    req.append(QStringLiteral("usenetVerboseLog"));
+    req.append(m_usenetVerboseCheck->isChecked());
+    req.append(QStringLiteral("sharedFilesVerboseLog"));
+    req.append(m_sharedFilesVerboseCheck->isChecked());
+    req.append(QStringLiteral("ussVerboseLog"));
+    req.append(m_ussVerboseCheck->isChecked());
+    req.append(QStringLiteral("logBannedClients"));
+    req.append(m_logBannedClientsCheck->isChecked());
+    req.append(QStringLiteral("logRatingDescReceived"));
+    req.append(m_logRatingDescCheck->isChecked());
+    req.append(QStringLiteral("logSecureIdent"));
+    req.append(m_logSecureIdentCheck->isChecked());
+    req.append(QStringLiteral("logFilteredIPs"));
+    req.append(m_logFilteredIPsCheck->isChecked());
+    req.append(QStringLiteral("logFileSaving"));
+    req.append(m_logFileSavingCheck->isChecked());
+    req.append(QStringLiteral("logA4AF"));
+    req.append(m_logA4AFCheck->isChecked());
+    req.append(QStringLiteral("logUlDlEvents"));
+    req.append(m_logUlDlEventsCheck->isChecked());
+    req.append(QStringLiteral("logRawSocketPackets"));
+    req.append(m_logRawSocketPacketsCheck->isChecked());
+    req.append(QStringLiteral("logMemoryUsage"));
+    req.append(m_logMemoryUsageCheck->isChecked());
+    req.append(QStringLiteral("logWebServer"));
+    req.append(m_logWebServerCheck->isChecked());
+    req.append(QStringLiteral("logPublicIP"));
+    req.append(m_logPublicIPCheck->isChecked());
+    req.append(QStringLiteral("logFakeCheckShared"));
+    req.append(m_logFakeCheckSharedCheck->isChecked());
+    req.append(QStringLiteral("enableIpcLog"));
+    req.append(m_enableIpcLogCheck->isChecked());
+    req.append(QStringLiteral("showUsenetLog"));
+    req.append(m_showUsenetLogCheck->isChecked());
+    req.append(QStringLiteral("startCoreWithConsole"));
+    req.append(m_startCoreWithConsoleCheck->isChecked());
+    // USS
+    req.append(QStringLiteral("dynUpEnabled"));
+    req.append(m_dynUpEnabledCheck->isChecked());
+    req.append(QStringLiteral("minUpload"));
+    req.append(static_cast<qint64>(m_dynUpMinUploadSpin->value()));
+    req.append(QStringLiteral("dynUpPingTolerance"));
+    req.append(static_cast<qint64>(m_dynUpPingToleranceSpin->value()));
+    req.append(QStringLiteral("dynUpPingToleranceMs"));
+    req.append(static_cast<qint64>(m_dynUpPingToleranceMsSpin->value()));
+    req.append(QStringLiteral("dynUpUseMillisecondPingTolerance"));
+    req.append(m_dynUpRadioMs->isChecked());
+    req.append(QStringLiteral("dynUpGoingUpDivider"));
+    req.append(static_cast<qint64>(m_dynUpGoingUpSpin->value()));
+    req.append(QStringLiteral("dynUpGoingDownDivider"));
+    req.append(static_cast<qint64>(m_dynUpGoingDownSpin->value()));
+    req.append(QStringLiteral("dynUpNumberOfPings"));
+    req.append(static_cast<qint64>(m_dynUpNumPingsSpin->value()));
+    req.append(QStringLiteral("queueSize"));
+    req.append(static_cast<qint64>(m_queueSizeSlider->value()) * 100); // slider to count
+    req.append(QStringLiteral("uploadSlotTargetRate"));
+    req.append(static_cast<qint64>(slotRateValue()));
+    req.append(QStringLiteral("uploadUnderfillSlots"));
+    req.append(m_underfillSlotsCheck->isChecked());
+
+    req.append(QStringLiteral("allocFullFile"));
+    req.append(m_allocFullFileCheck->isChecked());
+#ifdef Q_OS_WIN
+    req.append(QStringLiteral("sparsePartFiles"));
+    req.append(m_sparsePartFilesCheck->isChecked());
+    req.append(QStringLiteral("resolveShellLinks"));
+    req.append(m_resolveShellLinksCheck->isChecked());
+    req.append(QStringLiteral("multiUserSharing"));
+    req.append(static_cast<qint64>(m_multiUserSharingGroup->checkedId()));
+#endif
+
+    // GUI-only settings (synced to daemon for YAML persistence)
+    // General page
+    req.append(QStringLiteral("promptOnExit"));
+    req.append(m_promptOnExitCheck->isChecked());
+    req.append(QStringLiteral("startMinimized"));
+    req.append(m_startMinimizedCheck->isChecked());
+    req.append(QStringLiteral("showSplashScreen"));
+    req.append(m_showSplashCheck->isChecked());
+    req.append(QStringLiteral("enableOnlineSignature"));
+    req.append(m_enableOnlineSigCheck->isChecked());
+#ifdef Q_OS_WIN
+    req.append(QStringLiteral("enableMiniMule"));
+    req.append(m_enableMiniMuleCheck->isChecked());
+#endif
+    req.append(QStringLiteral("preventStandby"));
+    req.append(m_preventStandbyCheck->isChecked());
+    req.append(QStringLiteral("versionCheckEnabled"));
+    req.append(m_versionCheckBox->isChecked());
+    req.append(QStringLiteral("versionCheckDays"));
+    req.append(static_cast<qint64>(m_versionCheckDaysSpin->value()));
+    req.append(QStringLiteral("bringToFrontOnLinkClick"));
+    req.append(m_bringToFrontCheck->isChecked());
+    req.append(QStringLiteral("language"));
+    req.append(m_langCombo->currentData().toString());
+    req.append(QStringLiteral("startWithOS"));
+    req.append(m_startWithOSCheck->isChecked());
+
+    // Display page
+    req.append(QStringLiteral("depth3D"));
+    req.append(static_cast<qint64>(m_depth3DSlider->value()));
+    req.append(QStringLiteral("tooltipDelay"));
+    req.append(static_cast<qint64>(m_tooltipDelaySpin->value()));
+    req.append(QStringLiteral("showTrayIcon"));
+    req.append(m_showTrayIconCheck->isChecked());
+    req.append(QStringLiteral("minimizeToTray"));
+    req.append(m_minimizeToTrayCheck->isChecked());
+    req.append(QStringLiteral("closeToTray"));
+    req.append(m_closeToTrayCheck->isChecked());
+    req.append(QStringLiteral("transferDoubleClick"));
+    req.append(m_transferDoubleClickCheck->isChecked());
+    req.append(QStringLiteral("showDwlPercentage"));
+    req.append(m_showDwlPercentageCheck->isChecked());
+    req.append(QStringLiteral("downloadBarMode"));
+    req.append(static_cast<qint64>(m_downloadBarModeCombo->currentIndex()));
+    req.append(QStringLiteral("simpleUploadBar"));
+    req.append(m_simpleUploadBarCheck->isChecked());
+    req.append(QStringLiteral("showNetworkNames"));
+    req.append(m_showNetworkNamesCheck->isChecked());
+    req.append(QStringLiteral("dateFormat"));   // web interface dates
+    req.append(static_cast<qint64>(m_dateFormatCombo->currentIndex()));
+    req.append(QStringLiteral("showActiveDownloadsBold"));
+    req.append(m_showActiveDownloadsBoldCheck->isChecked());
+    req.append(QStringLiteral("showRatesInTitle"));
+    req.append(m_showRatesInTitleCheck->isChecked());
+    req.append(QStringLiteral("showStatusBarFreeSpace"));
+    req.append(m_showStatusBarFreeSpaceCheck->isChecked());
+    req.append(QStringLiteral("showStatusBarSessionTotals"));
+    req.append(m_showStatusBarSessionTotalsCheck->isChecked());
+    req.append(QStringLiteral("showCatTabInfos"));
+    req.append(m_showCatTabInfosCheck->isChecked());
+    req.append(QStringLiteral("categoryTabLimit"));
+    req.append(static_cast<qint64>(m_categoryListCheck->isChecked() ? m_categoryTabLimitSpin->value() : 0));
+    req.append(QStringLiteral("categoryListGroups"));
+    req.append(m_categoryListGroupsCheck->isChecked());
+    req.append(QStringLiteral("autoRemoveFinishedDownloads"));
+    req.append(m_autoRemoveFinishedCheck->isChecked());
+    req.append(QStringLiteral("showTransToolbar"));
+    req.append(m_showTransToolbarCheck->isChecked());
+    req.append(QStringLiteral("showSpeedGraph"));
+    req.append(m_showSpeedGraphCheck->isChecked());
+    req.append(QStringLiteral("speedGraphTimeRangeMin"));
+    req.append(static_cast<qint64>(m_speedGraphTimeSpin->value()));
+    req.append(QStringLiteral("storeSearches"));
+    req.append(m_storeSearchesCheck->isChecked());
+    req.append(QStringLiteral("disableKnownClientList"));
+    req.append(m_disableKnownClientListCheck->isChecked());
+    req.append(QStringLiteral("disableQueueList"));
+    req.append(m_disableQueueListCheck->isChecked());
+    req.append(QStringLiteral("useAutoCompletion"));
+    req.append(m_useAutoCompletionCheck->isChecked());
+    req.append(QStringLiteral("useOriginalIcons"));
+    req.append(m_useOriginalIconsCheck->isChecked());
+    req.append(QStringLiteral("logFont"));
+    req.append(m_currentLogFont);
+
+    // Files page (GUI-only)
+    req.append(QStringLiteral("watchClipboard4ED2KLinks"));
+    req.append(m_watchClipboardCheck->isChecked());
+    req.append(QStringLiteral("useAdvancedCalcRemainingTime"));
+    req.append(m_advancedCalcRemainingCheck->isChecked());
+    req.append(QStringLiteral("videoPlayerCommand"));
+    req.append(m_videoPlayerCmdEdit->text());
+    req.append(QStringLiteral("videoPlayerArgs"));
+    req.append(m_videoPlayerArgsEdit->text());
+    req.append(QStringLiteral("autoCleanupFilenames"));
+    req.append(m_autoCleanupFilenamesCheck->isChecked());
+    req.append(QStringLiteral("filenameCleanups"));
+    req.append(m_filenameCleanups);
+
+    // Notifications page (GUI-side)
+    req.append(QStringLiteral("notifySoundType"));
+    req.append(static_cast<qint64>(m_soundGroup->checkedId()));
+    req.append(QStringLiteral("notifySoundFile"));
+    req.append(m_soundFileEdit->text());
+
+    // IRC page
+    req.append(QStringLiteral("ircServer"));
+    req.append(m_ircServerEdit->text());
+    req.append(QStringLiteral("ircNick"));
+    req.append(m_ircNickEdit->text());
+    req.append(QStringLiteral("ircUseChannelFilter"));
+    req.append(m_ircUseChannelFilterCheck->isChecked());
+    req.append(QStringLiteral("ircChannelFilter"));
+    req.append(m_ircChannelFilterNameEdit->text() + QLatin1Char('|')
+        + QString::number(m_ircChannelFilterUsersSpin->value()));
+    req.append(QStringLiteral("ircUsePerform"));
+    req.append(m_ircUsePerformCheck->isChecked());
+    req.append(QStringLiteral("ircPerformString"));
+    req.append(m_ircPerformEdit->text());
+    for (const IrcTreeOption& opt : kIrcTreeOptions) {
+        if (!opt.get)
+            continue;
+        req.append(QString::fromLatin1(opt.key));
+        req.append(ircTreeItem(opt.key)->checkState(0) == Qt::Checked);
+    }
+
+    // Messages page (GUI-only)
+    req.append(QStringLiteral("showSmileys"));
+    req.append(m_showSmileysCheck->isChecked());
+    req.append(QStringLiteral("indicateRatings"));
+    req.append(m_indicateRatingsCheck->isChecked());
+    req.append(QStringLiteral("chatSound"));
+    req.append(m_chatSoundCheck->isChecked());
+    req.append(QStringLiteral("chatAlert"));
+    req.append(static_cast<qint64>(m_chatAlertCombo->currentData().toInt()));
+    req.append(QStringLiteral("chatUnreadBadge"));
+    req.append(m_chatUnreadBadgeCheck->isChecked());
+    req.append(QStringLiteral("chatWebLinks"));
+    req.append(m_chatWebLinksCheck->isChecked());
+    req.append(QStringLiteral("chatModStar"));
+    req.append(m_chatModStarCheck->isChecked());
+    req.append(QStringLiteral("chatRoomPrivateMessages"));
+    req.append(m_chatRoomPrivateCheck->isChecked());
+    req.append(QStringLiteral("chatRoomMedia"));
+    req.append(m_chatRoomMediaCheck->isChecked());
+    req.append(QStringLiteral("chatRoomVideos"));
+    req.append(m_chatRoomVideosCheck->isChecked());
+
+    // ed3k group (Ed3kOptionsPages)
+    m_ed3kPages->appendTo(req);
+    if (m_ed3kPages->portJoined()) {   // ed3k on the one eD2K port (§14.1)
+        req.append(QStringLiteral("ed3kUdpPort"));
+        req.append(static_cast<qint64>(m_tcpPortSpin->value()));
+    }
+    return req;
+}
+
+bool OptionsDialog::sendCoreSettings()
+{
+    if (!m_ipc->isConnected())
+        return !hasUnsavedCoreChanges();
+
+    // An address that does not parse is not sent; the stored one stays.
+    if (const QString listen = comboSelection(m_webListenCombo);
+        !listen.isEmpty() && QHostAddress(listen).isNull()) {
+        QMessageBox::warning(this, tr("Web Interface"),
+                             tr("\"%1\" is not an IP address. The listen address was not changed.")
+                                 .arg(listen));
+    }
+
+    Ipc::IpcMessage req = coreSettings();
+    const QHash<QString, QCborValue> sent = settingsByKey(req);
+    if (!m_coreValuesShown) {
+        // The pages were filled from the GUI's copy, which may be old: only the edits go out
+        Ipc::IpcMessage edits(Ipc::IpcMsgType::SetPreferences);
+        for (const auto& [key, value] : sent.asKeyValueRange()) {
+            if (m_savedSettings.value(key) != value) {
+                edits.append(key);
+                edits.append(value);
+            }
+        }
+        if (edits.fieldCount() == 0)
+            return true;
+        req = std::move(edits);
+    }
+    thePrefs.setServerListURLs(m_serverListURLs);   // the Servers panel drop-down shows it
+    const SharedDirsEdit sharedEdit = m_folderTreeModel->sharedDirsEdit();
+    m_folderTreeModel->sharedDirsSent();
+    const CoreLists lists = coreLists();
+
+    // After OK the dialog is hidden: the notices then go to its parent
+    const int seq = m_ipc->sendRequest(std::move(req), [self = QPointer<OptionsDialog>(this),
+                                        owner = QPointer<QWidget>(parentWidget()),
+                                        ipc = QPointer<IpcClient>(m_ipc), sent, lists, sharedEdit](
+                                           const Ipc::IpcMessage& resp) {
+        QWidget* const shownOn = self && self->isVisible() ? self.data() : owner.data();
+        showPortChangeResult(shownOn, resp, [ipc] {
+            if (ipc)
+                ipc->sendRestart();
+        });
+        const bool stored = showPrefSaveResult(shownOn, resp);
+        if (self && stored) {
+            self->m_savedSettings = sent;
+            self->m_savedSettings.insert(QStringLiteral("sharedDirsEdit"), SharedDirsEdit{.dirs = sharedEdit.dirs, .base = sharedEdit.dirs}.toCbor());
+            self->m_savedLists = lists;
+        } else if (self) {
+            self->m_applyBtn->setEnabled(true);   // can be tried again
+            if (!resp.isValid())
+                self->m_folderTreeModel->sharedDirsNotTaken(sharedEdit);
+        }
+        // Mirror the daemon's values: the daemon-side keys above only went over
+        // IPC, so GUI checks like the preview-parts menu item read stale copies (#96)
+        if (!ipc || !resp.isValid() || !resp.fieldBool(0))
+            return;
+        Ipc::IpcMessage get(Ipc::IpcMsgType::GetPreferences);
+        ipc->sendRequest(std::move(get), [ipc](const Ipc::IpcMessage& prefs) {
+            if (!prefs.isValid() || !prefs.fieldBool(0))
+                return;
+            thePrefs.updateFromCbor(prefs.fieldMap(1));
+            if (ipc)
+                emit ipc->preferencesMirrored();
+            // a network switched on or off claims or drops its file types (#121)
+            if (theUiState.firstStartWizardDone())
+                applyDesktopIntegration();
+        });
+    });
+    if (seq >= 0)
+        return true;
+    m_folderTreeModel->sharedDirsNotTaken(sharedEdit);
+    return false;   // dropped while a box above was open
+}
+
+bool OptionsDialog::hasUnsavedCoreChanges()
+{
+    return settingsByKey(coreSettings()) != m_savedSettings || coreLists() != m_savedLists
+           || !m_tunnelPeersRemoved.isEmpty();
+}
+
+OptionsDialog::CoreLists OptionsDialog::coreLists()
+{
+    applyScheduleDetails();   // the open rows count without their own Apply
+    applyNewsServerDetails();
+    applyIndexerDetails();
+    applyFeedDetails();
+    return {m_schedEnabledCheck->isChecked(), m_schedEntries, m_newsServers, m_indexers, m_feeds};
+}
+
+void OptionsDialog::showCoreValues(const QCborMap& prefs)
+{
+    m_loading = true;
+    fillDaemonSettings(prefs);
+    m_loading = false;
+    m_coreValuesShown = true;
+    m_savedSettings = settingsByKey(coreSettings());
+    m_applyBtn->setEnabled(false);
+}
+
+void OptionsDialog::loadMissingCoreValues()
+{
+    // opened while the core was away
+    if (!m_schedulesLoaded)
+        loadSchedulerData();
+    if (!m_newsServersLoaded)
+        loadNewsServers();
+    if (!m_indexersLoaded)
+        loadIndexers();
+    if (!m_feedsLoaded)
+        loadFeeds();
+    if (m_coreValuesShown)
+        return;
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetPreferences),
+                       [self = QPointer<OptionsDialog>(this)](const Ipc::IpcMessage& prefs) {
+        // edits stay as typed: then only they are sent (sendCoreSettings)
+        if (self && prefs.isValid() && prefs.fieldBool(0) && !prefs.fieldMap(1).isEmpty()
+            && !self->m_applyBtn->isEnabled() && !self->m_checking)
+            self->showCoreValues(prefs.fieldMap(1));
+    });
+}
+
+void OptionsDialog::showLimitTip(const QSlider* slider)
+{
+    // no upload limit: the core takes the line capacity as the base
+    const bool upLimited = m_uploadLimitCheck->isChecked();
+    const int up = upLimited ? m_uploadLimitSlider->value() : m_capacityUploadSpin->value();
+    showDragSpeed(slider, slider->value(),
+                  ratioNote(static_cast<uint32>(up), upLimited && m_downloadLimitCheck->isChecked()));
 }
 
 } // namespace eMule

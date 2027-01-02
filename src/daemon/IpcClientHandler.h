@@ -104,8 +104,9 @@ public:
         bool ed3kChanged = false;     ///< an ed3k* value moved: the ed3k node restarts or stops
     };
     static PrefApplyOutcome applyPreferenceChanges(const PrefChanges& changes);
-    /// {ports, network, tcpPort, udpPort}: what became of a port change (PortChangeNotice)
-    static void insertPortResult(QCborMap& map, const PrefApplyOutcome& outcome);
+    /// {saved, preferencesFile, ports, network, tcpPort, udpPort}: stored or not, and what
+    /// became of a port change (PrefSaveNotice, PortChangeNotice)
+    static void insertApplyResult(QCborMap& map, const PrefApplyOutcome& outcome);
     [[nodiscard]] static QCborArray categoryList();
     /// SearchFile::KnownType of each GetKnownTypes key, in order; 0 = unreadable key.
     /// @p folders receives the local folder of each.

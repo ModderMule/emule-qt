@@ -56,7 +56,12 @@ Which LowIDs go out on ExtSX (besides the old IPv6 / NAT-T server cases):
 - every LowID with a relayable buddy route (`hasRelayableBuddyRoute`: relayable ID + port +
   good buddy IPv4 or public IPv6).
 
-Classic SX (no tag block) still sends no such LowID.
+Classic SX (no tag block) still sends no such LowID, with one exception (v3/v4, #382): a LowID
+we met goes to a HighID requester on the same server (IP and port), which can have the server
+call it back. At most a tenth of the answer.
+
+The ID of every ExtSX record is `htonl(hybrid)`, LowID or HighID. Swap it always, never by how
+it looks: LowID 256 and an IP ending in .0 look like the other kind on the wire (#381).
 
 ### Relay rule
 

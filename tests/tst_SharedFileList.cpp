@@ -148,6 +148,10 @@ private slots:
     void watching_picksUpACopiedInFileWithoutAReload();
     void hashFinished_duplicateContentKeepsTheSharedFile();
     void rescan_duplicateIsNotHashedAgain();
+    void movedCopy_isNotHashedAgain_data();
+    void movedCopy_isNotHashedAgain();
+    void copyTakesOverTheRecordOfItsUnsharedOriginal();
+    void renamedOriginalWithACopyBesideItIsNotHashedAgain();
 
     // OP_OFFERFILES selection (MFC SendListToServer)
     void offer_capIsTheServersSoftFilesLimit();
@@ -3280,6 +3284,124 @@ void tst_SharedFileList::rescan_duplicateIsNotHashedAgain()
     QVERIFY(QFileInfo(now->filePath()) != QFileInfo(keptPath));
 
     theApp.sharedFileList = nullptr;
+}
+
+namespace {
+
+bool setDate(const QString& path, const QDateTime& date)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadWrite) && f.setFileTime(date, QFileDevice::FileModificationTime);
+}
+
+/// One file shared, a copy of it known as such: a/orig.bin and b/<copyName>
+struct CopyEnv {
+    eMule::testing::TempDir tmp;
+    QString dirA = tmp.filePath(QStringLiteral("a"));
+    QString dirB = tmp.filePath(QStringLiteral("b"));
+    QString orig;
+    QString copy;
+    KnownFileList knownFiles;
+    SharedFileList shared{&knownFiles};
+
+    bool init(const QDateTime& copyDate)
+    {
+        thePrefs.setConfigDir(tmp.path());
+        thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+        theApp.sharedFileList = &shared;
+        const QByteArray content(3000, 'd');
+        orig = writeFile(dirA, QStringLiteral("orig.bin"), content);
+        if (!setDate(orig, QDateTime::fromSecsSinceEpoch(1'700'000'000)))
+            return false;
+        thePrefs.setSharedDirs({dirA});
+        if (!scan() || shared.getCount() != 1)
+            return false;
+        copy = writeFile(dirB, QStringLiteral("copy.bin"), content);
+        if (!setDate(copy, copyDate))
+            return false;
+        thePrefs.setSharedDirs({dirA, dirB});
+        return scan() && shared.getCount() == 1 && sharedAt(shared, orig);
+    }
+    ~CopyEnv() { theApp.sharedFileList = nullptr; }
+
+    /// Rescanned and everything hashed
+    bool scan()
+    {
+        return rescan() && QTest::qWaitFor([this] { return shared.getHashingCount() == 0; }, 10000);
+    }
+    bool rescan()
+    {
+        QSignalSpy scanned(&shared, &SharedFileList::scanned);
+        shared.reload();
+        return !scanned.isEmpty() || scanned.wait(10000);
+    }
+};
+
+} // namespace
+
+// #372: a copy has no known.met record of its own; moved, it was hashed again.
+void tst_SharedFileList::movedCopy_isNotHashedAgain_data()
+{
+    QTest::addColumn<QString>("to");
+    QTest::newRow("other folder") << QStringLiteral("a/copy.bin");
+    QTest::newRow("renamed") << QStringLiteral("b/new name.bin");
+}
+
+void tst_SharedFileList::movedCopy_isNotHashedAgain()
+{
+    QFETCH(QString, to);
+    CopyEnv env;
+    QVERIFY(env.init(QDateTime::fromSecsSinceEpoch(1'700'005'000)));
+
+    QVERIFY(QFile::rename(env.copy, env.tmp.filePath(to)));
+    QVERIFY(env.rescan());
+    QCOMPARE(env.shared.getHashingCount(), 0);
+    QCOMPARE(env.shared.getCount(), 1);
+    QVERIFY(sharedAt(env.shared, env.orig));
+}
+
+// #372: a folder unshared, and the copies of its files elsewhere were hashed again.
+void tst_SharedFileList::copyTakesOverTheRecordOfItsUnsharedOriginal()
+{
+    CopyEnv env;
+    QVERIFY(env.init(QDateTime::fromSecsSinceEpoch(1'700'005'000)));
+    KnownFile* const file = sharedAt(env.shared, env.orig);
+
+    thePrefs.setSharedDirs({env.dirB});
+    QVERIFY(env.rescan());
+    QCOMPARE(env.shared.getHashingCount(), 0);
+    QCOMPARE(sharedAt(env.shared, env.copy), file);
+    QCOMPARE(file->fileName(), QStringLiteral("copy.bin"));
+    QCOMPARE(file->utcFileDate(), time_t{1'700'005'000});
+
+    // Another full scan, then the original is shared again: now it is the copy
+    QVERIFY(env.rescan());
+    thePrefs.setSharedDirs({env.dirA, env.dirB});
+    QVERIFY(env.rescan());
+    QCOMPARE(env.shared.getHashingCount(), 0);
+    QCOMPARE(env.shared.getCount(), 1);
+    QCOMPARE(sharedAt(env.shared, env.copy), file);
+
+    // A copy changed since is hashed, never taken for the original
+    QVERIFY(setDate(env.orig, QDateTime::fromSecsSinceEpoch(1'700'009'000)));
+    thePrefs.setSharedDirs({env.dirA});
+    QVERIFY(env.rescan());
+    QCOMPARE(env.shared.getHashingCount(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(env.shared.getCount(), 1, 10000);
+}
+
+// Same date too (hard link, cp -p): the copy must not hide the original's rename.
+void tst_SharedFileList::renamedOriginalWithACopyBesideItIsNotHashedAgain()
+{
+    CopyEnv env;
+    QVERIFY(env.init(QDateTime::fromSecsSinceEpoch(1'700'000'000)));
+    KnownFile* const file = sharedAt(env.shared, env.orig);
+
+    const QString after = env.dirA + QStringLiteral("/after.bin");
+    QVERIFY(QFile::rename(env.orig, after));
+    QVERIFY(env.rescan());
+    QCOMPARE(env.shared.getHashingCount(), 0);
+    QCOMPARE(sharedAt(env.shared, after), file);
 }
 
 // ---------------------------------------------------------------------------

@@ -5,6 +5,8 @@
 #include "TestHelpers.h"
 
 #include "files/KnownFile.h"
+#include "files/KnownFileList.h"
+#include "files/SharedFileList.h"
 #include "kademlia/KadClientSearcher.h"
 #include "kademlia/KadContact.h"
 #include "kademlia/Kademlia.h"
@@ -27,10 +29,14 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QTest>
 
 #include <array>
+#include <map>
 #include <memory>
+#include <numeric>
 
 using namespace eMule;
 using namespace eMule::kad;
@@ -41,6 +47,8 @@ class tst_KadSearch : public QObject {
 private slots:
     void cleanup();
     void publishTags_carryMediaTagsOnlyForAVersionedFile();
+    void keywordPublish_splitsToFitOneDatagram();
+    void keywordPublish_staysInsideTheFloodBudget();
     void construct_default();
     void setSearchType_basic();
     void addFileID_tracked();
@@ -1331,6 +1339,127 @@ void tst_KadSearch::httpCacheTags_carryTheRealFileSize()
     QVERIFY2(size != nullptr, "FT_FILESIZE dropped — chunk records would still be served "
                               "by this port's storer but filtered out by a stock one");
     QCOMPARE(size->int64Value(), p.fileSize);
+}
+
+namespace {
+
+/// Serialized publish entries with names and hashes that pack about as badly as real ones.
+std::vector<QByteArray> publishEntries(int files)
+{
+    std::vector<QByteArray> entries;
+    QRandomGenerator rng(4711);
+    for (int i = 0; i < files; ++i) {
+        KnownFile file;
+        uint8 hash[16];
+        for (uint8& b : hash)
+            b = static_cast<uint8>(rng.generate());
+        file.setFileHash(hash);
+        file.setFileName(QStringLiteral("Some Artist - Track %1 %2.mp3").arg(i).arg(rng.generate64(), 0, 36));
+        file.setFileSize(1'000'000 + rng.bounded(90'000'000));
+        SafeMemFile entry;
+        UInt128 id;
+        id.setValueBE(hash);
+        io::writeUInt128(entry, id);
+        Search::preparePacketForTags(entry, &file, KADEMLIA_VERSION);
+        entries.push_back(entry.buffer());
+    }
+    return entries;
+}
+
+} // namespace
+
+// #389: a batch past one datagram is split while the contact's allowance has room, and only
+// if that saves it from being fragmented.
+void tst_KadSearch::keywordPublish_splitsToFitOneDatagram()
+{
+    const UInt128 target(uint32{451});
+    const auto wireSize = [&](const std::vector<QByteArray>& entries, size_t first, size_t count) {
+        const auto packet = KademliaUDPListener::buildWirePacket(
+            static_cast<char>(KADEMLIA2_PUBLISH_KEY_REQ)
+            + Search::keywordPublishBody(target, entries, first, count));
+        return size_t{packet->size} + 2;
+    };
+
+    QVERIFY(Search::splitKeywordEntries(target, {}, 3).empty());
+    QCOMPARE(Search::splitKeywordEntries(target, publishEntries(1), 3), std::vector<size_t>{1});
+
+    const auto entries = publishEntries(50);
+    QVERIFY(wireSize(entries, 0, 50) > Search::kKeyPacketWireBudget);
+    const auto split = Search::splitKeywordEntries(target, entries, 3);
+    QVERIFY(split.size() > 1 && split.size() <= 3);
+    size_t first = 0;
+    for (const size_t count : split) {
+        QVERIFY(wireSize(entries, first, count) <= Search::kKeyPacketWireBudget);
+        first += count;
+    }
+    QCOMPARE(first, size_t{50});
+
+    // No room for more packets, or too much for three: MFC's 50 a packet
+    QCOMPARE(Search::splitKeywordEntries(target, entries, 1), std::vector<size_t>{50});
+    QCOMPARE(Search::splitKeywordEntries(target, publishEntries(150), 3),
+             (std::vector<size_t>{50, 50, 50}));
+}
+
+void tst_KadSearch::keywordPublish_staysInsideTheFloodBudget()
+{
+    eMule::testing::KadFixture kadFixture;
+    KnownFileList known;
+    SharedFileList shared(&known);
+    theApp.sharedFileList = &shared;
+    const auto restore = qScopeGuard([] { theApp.sharedFileList = nullptr; });
+
+    Search* search = startWalk(SearchType::StoreKeyword, 3);
+    QVERIFY(search != nullptr);
+    QRandomGenerator rng(4712);
+    for (int i = 0; i < 50; ++i) {
+        auto* file = new KnownFile;
+        uint8 hash[16];
+        for (uint8& b : hash)
+            b = static_cast<uint8>(rng.generate());
+        file->setFileHash(hash);
+        file->setFileName(QStringLiteral("Some Artist - Track %1 %2.mp3").arg(i).arg(rng.generate64(), 0, 36));
+        file->setFileSize(1'000'000 + i);
+        QVERIFY(known.safeAddKFile(file));
+        QVERIFY(shared.safeAddKFile(file));
+        UInt128 id;
+        id.setValueBE(hash);
+        search->addFileID(id);
+    }
+
+    auto* udp = Kademlia::getInstanceUDPListener();
+    std::map<uint32, std::vector<int>> filesPerPacket;   // by contact
+    const auto conn = QObject::connect(
+        udp, &KademliaUDPListener::packetToSend, [&](const QByteArray& data, uint32 ip) {
+            if (static_cast<uint8>(data[0]) != KADEMLIA2_PUBLISH_KEY_REQ)
+                return;
+            SafeMemFile in(reinterpret_cast<const uint8*>(data.constData()) + 1,
+                           static_cast<uint32>(data.size() - 1));
+            (void)io::readUInt128(in);
+            filesPerPacket[ip].push_back(in.readUInt16());
+        });
+    const auto disconnect = qScopeGuard([&] { QObject::disconnect(conn); });
+
+    // Rank 2 has room for one publish only
+    for (int i = 0; i < 3; ++i) {
+        SafeMemFile empty;
+        udp->sendPacket(empty, KADEMLIA2_PUBLISH_SOURCE_REQ, walkIP(2), walkPort(2), KadUDPKey(0), nullptr);
+    }
+    const bool roomForOne = udp->outboundAllowed(walkIP(2), KADEMLIA2_PUBLISH_KEY_REQ,
+                                                 OutboundGuard::Priority::Background, 1);
+    respond(1);
+    respond(2);
+    search->storePacket(false);
+    search->storePacket(false);
+
+    const auto& split = filesPerPacket[walkIP(1)];
+    QVERIFY(split.size() > 1 && split.size() <= 3);
+    QCOMPARE(std::accumulate(split.begin(), split.end(), 0), 50);
+    if (roomForOne)
+        QCOMPARE(filesPerPacket[walkIP(2)], std::vector<int>{50});
+    else
+        QVERIFY(filesPerPacket[walkIP(2)].empty());
+
+    SearchManager::stopAllSearches();
 }
 
 // What a keyword publish says about a file: length, bitrate, codec and the three

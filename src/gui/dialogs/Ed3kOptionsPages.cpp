@@ -894,9 +894,10 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     auto* testRow = new QHBoxLayout;
     auto* testBtn = new QPushButton(tr("Test Ports"), portGroup);
     testBtn->setToolTip(tr("Asks emule-qt.org whether the UDP port the node uses now is reachable. ed3k needs only "
-                           "UDP. Apply a changed port first."));
+                           "UDP. Apply a changed port first.")
+                        + QLatin1Char('\n') + PortTest::NetworkTest::othersText());
     connect(testBtn, &QPushButton::clicked, this, [this, testBtn] {
-        PortTest::NetworkTest::run(m_ipc, m_parent, testBtn, PortTest::Network::Ed3k);
+        PortTest::NetworkTest::run(m_ipc, m_parent, testBtn, PortTest::Network::Ed3k, /*others*/ true);
     });
     testRow->addWidget(testBtn);
     auto* routerBtn = new QPushButton(tr("Open Router"), portGroup);

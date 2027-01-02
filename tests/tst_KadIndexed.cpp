@@ -75,6 +75,8 @@ private slots:
     // Per-IP flood limits — MFC Indexed.cpp AddSources/AddNotes
     void addSources_rotatingSourceIdOccupiesOneSlot();
     void addSources_distinctHostsGetDistinctSlots();
+    void addSources_sharedIpKeepsSeveralListeners();
+    void addSources_portMoveReplacesTheOldRecord();
     void addSources_rejectsIncompleteEntries();
     void addNotes_dedupePerIpOrSourceId();
     void clean_dropsExpiredNotes();
@@ -439,6 +441,74 @@ void tst_KadIndexed::addSources_distinctHostsGetDistinctSlots()
     }
 
     QCOMPARE(indexed.m_totalIndexSource, uint32{5});
+}
+
+// #384: clients behind one VPN exit or carrier NAT share the IP and often a port number.
+void tst_KadIndexed::addSources_sharedIpKeepsSeveralListeners()
+{
+    constexpr uint32 kIp = 0x0A000001;
+    const auto make = [](uint32 id, uint16 tcp, uint16 udp, uint32 type) {
+        auto* e = new Entry();
+        e->m_address = Address::fromHostOrder(kIp);
+        e->m_sourceID = UInt128(id);
+        e->m_tcpPort = tcp;
+        e->m_udpPort = udp;
+        e->addTag(Tag(uint8{FT_SOURCETYPE}, type));
+        return e;
+    };
+    uint8 load = 0;
+    {
+        // Same declared UDP port, other TCP listener: both stay, a refresh adds nothing
+        Indexed indexed;
+        const UInt128 key(uint32{710});
+        QVERIFY(indexed.addSources(key, UInt128(1u), make(1, 41001, 4672, 1), load));
+        QVERIFY(indexed.addSources(key, UInt128(2u), make(2, 41002, 4672, 1), load));
+        QVERIFY(indexed.addSources(key, UInt128(1u), make(1, 41001, 4672, 1), load));
+        QCOMPARE(indexed.m_totalIndexSource, uint32{2});
+        // The same endpoint under a new ID is the same listener
+        QVERIFY(indexed.addSources(key, UInt128(3u), make(3, 41002, 5000, 1), load));
+        QCOMPARE(indexed.m_totalIndexSource, uint32{2});
+    }
+    {
+        // Firewalled: the TCP port is only named, so the same one is no identity
+        Indexed indexed;
+        const UInt128 key(uint32{711});
+        QVERIFY(indexed.addSources(key, UInt128(1u), make(1, 4662, 51001, 3), load));
+        QVERIFY(indexed.addSources(key, UInt128(2u), make(2, 4662, 51002, 3), load));
+        QCOMPARE(indexed.m_totalIndexSource, uint32{2});
+    }
+    {
+        // Bounded: rotating the TCP port and the ID does not fill the file
+        Indexed indexed;
+        const UInt128 key(uint32{712});
+        for (uint32 i = 1; i <= 50; ++i)
+            QVERIFY(indexed.addSources(key, UInt128(i), make(i, static_cast<uint16>(41000 + i), 4672, 1), load));
+        QCOMPARE(indexed.m_totalIndexSource, uint32{4});
+        // Nothing in common but the IP: a slot each, as before
+        QVERIFY(indexed.addSources(key, UInt128(99u), make(99, 4000, 4001, 1), load));
+        QCOMPARE(indexed.m_totalIndexSource, uint32{5});
+    }
+}
+
+void tst_KadIndexed::addSources_portMoveReplacesTheOldRecord()
+{
+    Indexed indexed;
+    const UInt128 key(uint32{713});
+    uint8 load = 0;
+    const auto publish = [&](uint32 id, uint16 tcp, uint16 udp) {
+        auto* e = makeSourceEntry(0x0A000001, tcp, udp);
+        e->m_sourceID = UInt128(id);
+        return indexed.addSources(key, UInt128(id), e, load);
+    };
+    QVERIFY(publish(1, 41001, 51001));
+    QVERIFY(publish(1, 41005, 51005));   // both ports moved: still the same publisher
+    QCOMPARE(indexed.m_totalIndexSource, uint32{1});
+
+    // Moving onto another record's endpoint leaves one record there
+    QVERIFY(publish(2, 41002, 51002));
+    QCOMPARE(indexed.m_totalIndexSource, uint32{2});
+    QVERIFY(publish(1, 41002, 51005));
+    QCOMPARE(indexed.m_totalIndexSource, uint32{1});
 }
 
 void tst_KadIndexed::addSources_rejectsIncompleteEntries()

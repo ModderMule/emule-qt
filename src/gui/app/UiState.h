@@ -14,6 +14,7 @@
 #include <QList>
 #include <QMainWindow>
 #include <QMap>
+#include <QPointer>
 #include <QSet>
 #include <QSize>
 #include <QSplitter>
@@ -382,6 +383,15 @@ public:
         m_lowIdHintDisabled = disabled;
         save();   // now, not debounced: the session may not exit cleanly
     }
+
+    /// The ports the core listens on, for the Low ID hint. Ports that changed after they were
+    /// seen open bring the hint back ("Don't show this again" is undone): the new ones may
+    /// not be forwarded. @p core tells the cores apart ("" = local), @p udp 0 = not known.
+    /// Returns true when that happened.
+    enum class PortNetwork { Ed2k, Ed3k };
+    bool notePorts(PortNetwork network, const QString& core, int tcp, int udp, bool open);
+    /// The ports changed after they were open, and the new ones were not seen open yet.
+    [[nodiscard]] bool portsNeedOpening(PortNetwork network) const { return m_seenPorts[size_t(network)].moved; }
 
     /// Country flag next to the client/server icon (IP2Country). Display-only.
     [[nodiscard]] bool showCountryFlags() const { return m_showCountryFlags; }
@@ -887,6 +897,7 @@ private:
     int  m_windowHeight    = 0;
     std::optional<QPoint> m_windowPos;   // client area, unset = never saved
     QList<int> m_windowScreens;          // screenLayout() m_windowPos belongs to
+    QPointer<QObject> m_placement;       // X11: set until the main window is open and in place
     bool m_windowMaximized = false;
     int  m_optionsLastPage = 0;
     int64_t m_lastVersionCheck = 0;
@@ -913,6 +924,18 @@ private:
     int m_dateFormat = 0;
     int m_startCount = 0;
     bool m_lowIdHintDisabled = false;
+    /// Times notePorts() undid the tick: a tick on disk counts only with the same number,
+    /// else the writer would bring the undone one back
+    int m_lowIdHintResets = 0;
+    struct SeenPorts {
+        QString core;
+        int tcp = 0;
+        int udp = 0;
+        bool open = false;    ///< seen open at least once
+        bool moved = false;   ///< changed from open ones, not open since
+        bool operator==(const SeenPorts&) const = default;
+    };
+    std::array<SeenPorts, 2> m_seenPorts;   ///< by PortNetwork
     /// Set by the writer's thread when it finds the tick of another window in the file
     std::shared_ptr<std::atomic_bool> m_lowIdHintOffOnDisk = std::make_shared<std::atomic_bool>(false);
     bool m_showCountryFlags = true;

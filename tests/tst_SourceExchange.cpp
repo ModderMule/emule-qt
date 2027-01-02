@@ -1204,9 +1204,12 @@ void tst_SourceExchange::extSX_lowIdNeitherMetNorBuddied_staysOut()
     auto file = makeFile({ stranger });
     QVERIFY(srcInfoFor(*file, peer, SOURCEEXCHANGEEXT_VERSION) == nullptr);
 
-    // A classic peer never gets a met LowID: it has no tags to carry the route
+    // A classic record has no tags to carry the route, so a met LowID goes out only to a
+    // requester on its own server, for a plain callback (#382)
     stranger->setConnectedOnce(true);
     auto* classic = track(makeRequester());
+    QVERIFY(srcInfoFor(*file, classic, 4) != nullptr);
+    classic->setServerPort(static_cast<uint16>(stranger->serverPort() + 1));
     QVERIFY(srcInfoFor(*file, classic, 4) == nullptr);
 }
 

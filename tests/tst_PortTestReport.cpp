@@ -1,14 +1,20 @@
 /// @file tst_PortTestReport.cpp
 /// @brief The port test message (PortTest::NetworkTest::reportText): peer proof overrides a
 ///        lost test packet, the proof names its source, lost packets are said plainly (#216).
+///        The summary over all tested networks and its window (#377).
 
 #include "dialogs/PortTest.h"
 
 #include <QHostAddress>
+#include <QLabel>
+#include <QTabWidget>
 #include <QTest>
 
 using namespace eMule;
+using eMule::PortTest::Answer;
+using eMule::PortTest::Network;
 using eMule::PortTest::NetworkTest;
+using eMule::PortTest::Verdict;
 
 namespace {
 
@@ -37,6 +43,32 @@ QCborMap ed3kResult(const QCborArray& targets)
                     {QStringLiteral("targets"), targets}};
 }
 
+QCborMap entry(const QString& reason)
+{
+    return {{QStringLiteral("open"), reason == QLatin1String("open")}, {QStringLiteral("reason"), reason}};
+}
+
+QCborMap target(int family, const QString& tcp, const QString& udp)
+{
+    return {{QStringLiteral("family"), family},
+            {QStringLiteral("ip"), family == 6 ? QStringLiteral("2001:db8::5") : QStringLiteral("198.51.100.7")},
+            {QStringLiteral("tcp"), entry(tcp)},
+            {QStringLiteral("udp"), entry(udp)}};
+}
+
+Answer answer(Network network, const QCborArray& targets)
+{
+    return {.network = network, .ok = true,
+            .result = {{QStringLiteral("network"), int(network)}, {QStringLiteral("tcpPort"), 5662},
+                       {QStringLiteral("udpPort"), 5672}, {QStringLiteral("targets"), targets}},
+            .detail = {}};
+}
+
+Answer failed(Network network, PortTestApi::Failure failure)
+{
+    return {.network = network, .result = {}, .failure = int(failure), .detail = {}};
+}
+
 } // namespace
 
 class tst_PortTestReport : public QObject {
@@ -50,6 +82,11 @@ private slots:
     void boundInterfaceNote();
     void ipFilterNotes();
     void listenAddresses();
+    void networksOfARun();
+    void verdicts();
+    void untestedIsNotClosed();
+    void mappedPorts();
+    void resultWindow();
 };
 
 void tst_PortTestReport::ed3kLostButProven()
@@ -200,5 +237,110 @@ void tst_PortTestReport::listenAddresses()
     QCOMPARE(PortTestApi::shownListeners({bt.at(0)}).size(), 1);
 }
 
-QTEST_GUILESS_MAIN(tst_PortTestReport)
+// the clicked page's network first, then the other enabled ones, none twice
+void tst_PortTestReport::networksOfARun()
+{
+    using PortTest::networksToTest;
+    QCOMPARE(networksToTest(Network::BitTorrent, true, true, true),
+             (QList{Network::BitTorrent, Network::Ed2k, Network::Ed3k}));
+    QCOMPARE(networksToTest(Network::Ed2k, true, false, true), (QList{Network::Ed2k, Network::BitTorrent}));
+    QCOMPARE(networksToTest(Network::Ed3k, false, false, false), QList{Network::Ed3k});
+}
+
+void tst_PortTestReport::verdicts()
+{
+    const QString open = QStringLiteral("open");
+    const QString filtered = QStringLiteral("filtered");
+    const Answer good = answer(Network::Ed2k, {target(4, open, open)});
+    QCOMPARE(NetworkTest::verdictOf(good), Verdict::Reachable);
+    QCOMPARE(NetworkTest::summaryText(good), QStringLiteral("Reachable"));
+    QCOMPARE(NetworkTest::portsText(good), QStringLiteral("TCP 5662, UDP 5672"));
+    QCOMPARE(NetworkTest::headline({good}), QStringLiteral("All ports are reachable from the internet."));
+
+    const Answer partly = answer(Network::BitTorrent, {target(4, open, filtered), target(6, open, open)});
+    QCOMPARE(NetworkTest::verdictOf(partly), Verdict::Partly);
+    QVERIFY(NetworkTest::summaryText(partly).endsWith(QStringLiteral(": UDP (IPv4)")));
+    QCOMPARE(NetworkTest::headline({good, partly}), QStringLiteral("Some ports are not reachable from the internet."));
+
+    // eD2K: UDP is skipped once TCP failed
+    const Answer bad = answer(Network::Ed2k, {target(4, filtered, QStringLiteral("udp_skipped"))});
+    QCOMPARE(NetworkTest::verdictOf(bad), Verdict::NotReachable);
+
+    QCOMPARE(NetworkTest::verdictOf(failed(Network::BitTorrent, PortTestApi::Failure::BtNotRunning)), Verdict::NotTested);
+    QCOMPARE(NetworkTest::verdictOf(failed(Network::BitTorrent, PortTestApi::Failure::BtNotListening)), Verdict::NotReachable);
+}
+
+// three networks use up the website's limit for supplied addresses: the next run is refused
+void tst_PortTestReport::untestedIsNotClosed()
+{
+    const QString open = QStringLiteral("open");
+    const QString limited = QStringLiteral("rate_limited");
+    const Answer none = answer(Network::Ed2k, {target(4, limited, limited)});
+    QCOMPARE(NetworkTest::verdictOf(none), Verdict::NotTested);
+    QCOMPARE(NetworkTest::headline({none}), QStringLiteral("The ports could not be tested."));
+    QVERIFY(NetworkTest::detailText(none).contains(QStringLiteral("does not mean that they are closed")));
+    QVERIFY(!NetworkTest::detailText(none).contains(QStringLiteral("Low ID")));
+
+    const Answer half = answer(Network::Ed2k, {target(4, open, open), target(6, limited, limited)});
+    QCOMPARE(NetworkTest::verdictOf(half), Verdict::Reachable);
+    QVERIFY(NetworkTest::summaryText(half).contains(QStringLiteral("not tested: TCP (IPv6), UDP (IPv6)")));
+    QVERIFY(NetworkTest::headline({half}).contains(QStringLiteral("not everything could be tested")));
+    QVERIFY(!NetworkTest::detailText(half).contains(QStringLiteral("one address family only")));
+}
+
+// ports opened by UPnP etc. are named, apart from the verdict
+void tst_PortTestReport::mappedPorts()
+{
+    const auto mapped = [](int port, int internal, bool tcp, int family) {
+        return QCborMap{{QStringLiteral("port"), port}, {QStringLiteral("internalPort"), internal},
+                        {QStringLiteral("tcp"), tcp}, {QStringLiteral("family"), family},
+                        {QStringLiteral("method"), QStringLiteral("UPnP")}};
+    };
+    Answer a = answer(Network::Ed2k, {target(4, QStringLiteral("filtered"), QStringLiteral("udp_skipped"))});
+    QVERIFY(NetworkTest::mappedText(a).isEmpty());
+    {
+        PortTestDialog none({a});
+        QVERIFY(!none.findChild<QLabel*>(QStringLiteral("portTestMapped")));
+    }
+
+    a.result.insert(QStringLiteral("mapped"),
+                    QCborArray{mapped(5662, 5662, true, 4), mapped(5662, 5662, true, 6), mapped(40001, 5672, false, 4)});
+    QCOMPARE(NetworkTest::mappedText(a),
+             QStringLiteral("TCP 5662 (IPv4, IPv6), UDP 40001 \u2192 5672 (IPv4) via UPnP"));
+    QCOMPARE(NetworkTest::verdictOf(a), Verdict::NotReachable);   // opened is not reachable
+
+    Answer off = failed(Network::Ed3k, PortTestApi::Failure::NoAnswer);   // named without a test result too
+    off.result.insert(QStringLiteral("mapped"), QCborArray{mapped(11719, 11719, false, 4)});
+    PortTestDialog dialog({a, off});
+    const auto* label = dialog.findChild<QLabel*>(QStringLiteral("portTestMapped"));
+    QVERIFY(label);
+    QVERIFY(label->text().contains(QStringLiteral("\neD2K / Kad: TCP 5662")));
+    QVERIFY(label->text().endsWith(QStringLiteral("\ned3k: UDP 11719 (IPv4) via UPnP")));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    if (const QString path = qEnvironmentVariable("PORTTEST_MAPPED_SCREENSHOT"); !path.isEmpty())
+        QVERIFY(dialog.grab().save(path));
+}
+
+void tst_PortTestReport::resultWindow()
+{
+    const QString open = QStringLiteral("open");
+    PortTestDialog dialog({answer(Network::Ed2k, {target(4, open, open)}),
+                           failed(Network::Ed3k, PortTestApi::Failure::Ed3kNotRunning),
+                           answer(Network::BitTorrent, {target(4, open, QStringLiteral("filtered"))})});
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+
+    auto* tabs = dialog.findChild<QTabWidget*>(QStringLiteral("portTestDetails"));
+    QVERIFY(tabs);
+    QCOMPARE(tabs->count(), 3);
+    for (int i = 0; i < tabs->count(); ++i)
+        QVERIFY(!tabs->tabIcon(i).isNull());
+    QCOMPARE(tabs->currentIndex(), 2);   // opens on the problem
+    QCOMPARE(dialog.findChildren<QLabel*>(QStringLiteral("portTestSummary")).size(), 3);
+    if (const QString path = qEnvironmentVariable("PORTTEST_SCREENSHOT"); !path.isEmpty())
+        QVERIFY(dialog.grab().save(path));
+}
+
+QTEST_MAIN(tst_PortTestReport)
 #include "tst_PortTestReport.moc"

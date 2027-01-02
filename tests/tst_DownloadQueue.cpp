@@ -190,6 +190,7 @@ private slots:
     void addKadSources_type3BpvReroutesAfterFailedCallback();
     void addKadSources_buddyIpIsNetworkOrder();
     void addKadSources_firewalledKeepsQuicType6();
+    void addKadSources_sharedIpAndPortIsNotUs();
     void addKadSources_firewalledKeepsQuicType6FromConnectOptions();
 
     // eD2K link sources
@@ -2434,6 +2435,44 @@ void tst_DownloadQueue::addKadSources_buddyIpIsNetworkOrder()
     // ...which is where KadBuddyNatPath sends its OP_HOLEPUNCH burst
     QCOMPARE(natt::PeerInfo::fromClient(*pf->srcList().front()).kadEndpoint,
              Endpoint(Address::fromString(QStringLiteral("77.66.55.42")), 4672));
+
+    dq.deleteAll();
+}
+
+// #383: behind a shared IP a firewalled source may name our TCP port. It is never dialled
+// there, so only our hash (or a direct type) makes it us.
+void tst_DownloadQueue::addKadSources_sharedIpAndPortIsNotUs()
+{
+    eMule::testing::KadFixture fx{eMule::testing::KadMode::Open};
+    makeReachable(fx);
+    const uint32 ourIP = Address::fromString(QStringLiteral("77.66.55.40")).toUint32();
+    fx.kadPrefs().setIPAddress(ourIP);
+    const auto savedHash = thePrefs.userHash();
+    const uint16 savedPort = thePrefs.port();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setUserHash(savedHash);
+        thePrefs.setPort(savedPort);
+    });
+    std::array<uint8, 16> ourHash{};
+    ourHash.fill(0x9F);
+    thePrefs.setUserHash(ourHash);
+    thePrefs.setPort(4662);
+
+    DownloadQueue dq;
+    uint8 hash[16] = {64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8};
+    auto* pf = createTestPartFile(hash, QStringLiteral("kad_shared_ip.bin"));
+    dq.addDownload(pf);
+    uint8 other[16];
+    std::memset(other, 0x5F, sizeof(other));
+
+    dq.addKadSourceResult(makeKadResult(hash, 1, other, ourIP, 4662, 4672, 0x01));
+    QCOMPARE(pf->sourceCount(), 0);   // direct at our own endpoint
+    dq.addKadSourceResult(makeKadResult(hash, 6, ourHash.data(), ourIP, 4662, 4672, 0x09));
+    QCOMPARE(pf->sourceCount(), 0);   // our hash
+    dq.addKadSourceResult(makeKadResult(hash, 6, nullptr, ourIP, 4662, 4672, 0x09));
+    QCOMPARE(pf->sourceCount(), 0);   // no hash: may be us
+    dq.addKadSourceResult(makeKadResult(hash, 6, other, ourIP, 4662, 4672, 0x09));
+    QCOMPARE(pf->sourceCount(), 1);
 
     dq.deleteAll();
 }

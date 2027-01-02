@@ -546,6 +546,9 @@ private:
     using DirListings = QList<QPair<QString, QList<ListedFile>>>;
     /// A known file found on disk at @p entry (pathKey @p key) shares from there; false: not added.
     bool joinKnownFile(KnownFile* file, const QString& key, const DiskEntry& entry);
+    /// The copy at @p entry takes the record of its original, no longer shared: nothing
+    /// to hash. False: no such record. The original's path is now the remembered copy.
+    bool takeOverRecord(const QByteArray& fileHash, const QString& key, const DiskEntry& entry);
     /// @p path, or the equal string m_singleSharedFiles holds under @p key: one for both.
     [[nodiscard]] QString heldPath(const QString& key, const QString& path) const;
     /// Known files of folders listed so far join ahead of the full pass.

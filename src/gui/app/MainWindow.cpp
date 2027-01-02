@@ -1014,6 +1014,13 @@ void MainWindow::setKadStatus(bool running, bool kadConnected, bool firewalled,
     scheduleLowIdHint();
 }
 
+void MainWindow::noteEd2kPorts(const QCborMap& info, bool open)
+{
+    const int tcp = int(info.value(QStringLiteral("listenTcpPort")).toInteger());
+    if (tcp != 0)
+        notePorts(UiState::PortNetwork::Ed2k, tcp, int(info.value(QStringLiteral("listenUdpPort")).toInteger()), open);
+}
+
 void MainWindow::setEd3kStatus(const QCborMap& status)
 {
     // the "Move to ... ed3k Key" entries follow the node and its anonymous key
@@ -1037,6 +1044,7 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
         m_ed3kConnected = connected;
         updateConnectButton();
     }
+    watchEd3kPort(status);
     if (!m_statusEd3k)
         return;
     if (!running) {
@@ -4010,6 +4018,8 @@ bool MainWindow::lowIdHintDue() const
     if (!m_firstStartWizardAllowed || m_lowIdHintShown || theUiState.lowIdHintDisabled()
         || theUiState.startCount() < 3)
         return false;
+    if (m_ed3kClosedPort != 0 && theUiState.portsNeedOpening(UiState::PortNetwork::Ed3k))
+        return true;
     // Kad found us open: an eD2K Low ID is the server's callback failing, not our ports
     if (m_kadConnected && !m_kadFirewalled)
         return false;
@@ -4024,6 +4034,32 @@ bool MainWindow::kadFirewalledVerified() const
 {
     // only a finished check: its startup default and one awaiting TCP acks read firewalled
     return m_kadConnected && m_kadFirewalled && m_kadFirewalledVerified;
+}
+
+void MainWindow::notePorts(UiState::PortNetwork network, int tcp, int udp, bool open)
+{
+    const QString core = m_ipc && !m_ipc->isLocalConnection() ? m_ipc->daemonHost() : QString();
+    if (!theUiState.notePorts(network, core, tcp, udp, open))
+        return;
+    logInfo(QStringLiteral("%1 ports changed from open ones: the Low ID hint may show again")
+                .arg(network == UiState::PortNetwork::Ed3k ? QStringLiteral("ed3k") : QStringLiteral("eD2K")));
+    m_lowIdHintShown = false;
+    scheduleLowIdHint();
+}
+
+void MainWindow::watchEd3kPort(const QCborMap& status)
+{
+    const auto num = [&](QLatin1StringView key) { return status.value(key).toInteger(); };
+    const int port = status.value(QStringLiteral("running")).toBool() ? int(num(QLatin1StringView("udpPort"))) : 0;
+    const bool open = num(QLatin1StringView("class4")) == 1 || num(QLatin1StringView("class6")) == 1
+                      || status.value(QStringLiteral("router")).toBool();
+    // a probe failed; "no node could test it yet" is no verdict
+    const bool closed = status.value(QStringLiteral("kadConnected")).toBool()
+                        && NetworkInfoDialog::ed3kFirewalled(status) && num(QLatin1StringView("natUntested")) == 0;
+    m_ed3kClosedPort = closed ? port : 0;
+    if (port != 0)
+        notePorts(UiState::PortNetwork::Ed3k, 0, port, open);
+    scheduleLowIdHint();
 }
 
 void MainWindow::scheduleLowIdHint()
@@ -4052,10 +4088,16 @@ void MainWindow::showLowIdHint()
     m_lowIdHintShown = true;
     const bool ed2kLow = m_ed2kConnected && m_ed2kLowID;
     const bool kadLow = kadFirewalledVerified();
-    logInfo(QStringLiteral("Low ID hint shown (eD2K Low ID: %1, Kad firewalled: %2)")
+    const bool ed2kOpen = (m_ed2kConnected && !m_ed2kLowID) || (m_kadConnected && !m_kadFirewalled);
+    const bool ed3kOnly = m_ed3kClosedPort != 0 && (ed2kOpen || (!ed2kLow && !kadLow));
+    logInfo(QStringLiteral("Low ID hint shown (eD2K Low ID: %1, Kad firewalled: %2, closed ed3k port: %3)")
                 .arg(ed2kLow ? QStringLiteral("yes") : QStringLiteral("no"),
-                     kadLow ? QStringLiteral("yes") : QStringLiteral("no")));
-    const QString cause = ed2kLow && kadLow
+                     kadLow ? QStringLiteral("yes") : QStringLiteral("no"))
+                .arg(m_ed3kClosedPort));
+    const QString cause = ed3kOnly
+        ? tr("Other ed3k nodes cannot connect to you: your new ed3k UDP port %1 is not open.")
+              .arg(m_ed3kClosedPort)
+        : ed2kLow && kadLow
         ? tr("Other clients cannot connect to you: eD2K gives you a Low ID and Kad "
              "reports you as firewalled.")
         : ed2kLow
@@ -4087,7 +4129,7 @@ void MainWindow::showLowIdHint()
     if (dontShow->isChecked())
         theUiState.setLowIdHintDisabled(true);
     if (box.clickedButton() == settingsBtn)
-        showOptionsDialog(OptionsDialog::PageConnection);
+        showOptionsDialog(ed3kOnly ? OptionsDialog::PageEd3kConnection : OptionsDialog::PageConnection);
 }
 
 bool MainWindow::requireBitTorrent()

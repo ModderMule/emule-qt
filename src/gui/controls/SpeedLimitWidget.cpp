@@ -117,7 +117,7 @@ void SpeedLimitWidget::onUpMoved(int value)
     // A lower upload pulls the download down
     showLimits(SpeedRules::linkLimits(
         {static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())}, false, capUp()));
-    showDragSpeed(m_upSlider, m_upSlider->value());
+    showDragSpeed(m_upSlider, m_upSlider->value(), ratioNote(limits().up, true));
     commit();
 }
 
@@ -126,7 +126,7 @@ void SpeedLimitWidget::onDownMoved(int value)
     // A higher download pushes the upload up
     showLimits(SpeedRules::linkLimits(
         {static_cast<uint32>(m_upSlider->value()), static_cast<uint32>(value)}, true, capUp()));
-    showDragSpeed(m_downSlider, m_downSlider->value());
+    showDragSpeed(m_downSlider, m_downSlider->value(), ratioNote(limits().up, true));
     commit();
 }
 

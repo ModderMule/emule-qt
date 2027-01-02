@@ -27,6 +27,8 @@
 #include "dialogs/OptionsSearch.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
+#include "dialogs/PrefSaveNotice.h"
+#include "utils/SliderSpeedTip.h"
 #include "dialogs/AutomationPage.h"
 #include "dialogs/UploadsPage.h"
 #ifdef EMULE_HAVE_BITTORRENT
@@ -202,6 +204,10 @@ private slots:
     void aLargeConnectionLimitSurvivesTheSpin();
     void extendedValuesComeFromThePrefsNotFallbacks();
     void generalPageControlsEnableApply();
+    void editsWithoutACoreAreNotSavedButKept();
+    void aReconnectNeverWipesTheCoresLists();
+    void aFailedCoreSaveIsReported();
+    void ratioNoteFollowsTheUpload();
     void generalPageShowsPortableMode();
     void certificateProcessMayOutliveTheDialog();
     void ussShowsTheLowestAllowedUploadSpeed();
@@ -2232,6 +2238,142 @@ void TestOptionsDialogSizing::aMovedAddressAsksForTheSecretAgain()
     QCOMPARE(key->placeholderText(), kept);
     url->setText(QStringLiteral("https://a.test/api"));
     QCOMPARE(key->placeholderText(), moved);
+}
+
+namespace {
+
+/// Answers what Options asks: two settings and one row per list
+void answerOptions(testing::MockCore& core)
+{
+    core.onRequest = [&core](const Ipc::IpcMessage& m) {
+        const QCborMap named{{QStringLiteral("name"), QStringLiteral("One")}};
+        switch (m.type()) {
+        case Ipc::IpcMsgType::GetPreferences: {
+            QCborMap prefs = thePrefs.toIpcMap();
+            prefs.insert(QStringLiteral("nick"), QStringLiteral("core nick"));
+            prefs.insert(QStringLiteral("maxConnections"), 777);
+            core.reply(m, prefs);
+            break;
+        }
+        case Ipc::IpcMsgType::GetIndexers:
+        case Ipc::IpcMsgType::GetNewsServers:
+        case Ipc::IpcMsgType::GetIndexerFeeds:
+            core.reply(m, QCborArray{named});
+            break;
+        case Ipc::IpcMsgType::GetSchedules:
+            core.reply(m, QCborMap{{QStringLiteral("enabled"), true},
+                                   {QStringLiteral("schedules"),
+                                    QCborArray{QCborMap{{QStringLiteral("title"), QStringLiteral("Night")}}}}});
+            break;
+        default:
+            core.reply(m);
+        }
+    };
+}
+
+QStringList sentKeys(const Ipc::IpcMessage& m)
+{
+    QStringList keys;
+    for (int i = 0; i + 1 < m.fieldCount(); i += 2)
+        keys << m.fieldString(i);
+    return keys;
+}
+
+} // namespace
+
+// Report 109: OK without a core changed the GUI's copy only, and said nothing
+void TestOptionsDialogSizing::editsWithoutACoreAreNotSavedButKept()
+{
+    testing::MockCore core;
+    answerOptions(core);
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+    OptionsDialog dlg(&ipc, nullptr);
+    QCOMPARE(dlg.m_nickEdit->text(), QStringLiteral("core nick"));
+    QTRY_VERIFY(dlg.m_schedulesLoaded && dlg.m_newsServersLoaded && dlg.m_indexersLoaded && dlg.m_feedsLoaded);
+    QVERIFY(!dlg.hasUnsavedCoreChanges());
+    QVERIFY(!dlg.m_applyBtn->isEnabled());   // loading the lists is no edit
+
+    core.dropClient();
+    QTRY_VERIFY(!ipc.isConnected());
+    QVERIFY(dlg.sendCoreSettings());   // nothing to save: OK may close
+    const QString before = thePrefs.nick();
+    dlg.m_nickEdit->setText(QStringLiteral("typed"));
+    QVERIFY(!dlg.sendCoreSettings());
+    QCOMPARE(thePrefs.nick(), before);
+    dlg.m_nickEdit->setText(QStringLiteral("core nick"));
+    QVERIFY(dlg.sendCoreSettings());
+    dlg.m_indexerNameEdit->setText(QStringLiteral("Two"));   // a list counts too
+    QVERIFY(!dlg.sendCoreSettings());
+    dlg.m_nickEdit->setText(QStringLiteral("typed"));
+
+    if (!ipc.isConnected())
+        ipc.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY_WITH_TIMEOUT(ipc.isConnected(), 15000);
+    QCOMPARE(dlg.m_nickEdit->text(), QStringLiteral("typed"));
+    QVERIFY(dlg.sendCoreSettings());
+    QTRY_COMPARE(core.count(Ipc::IpcMsgType::SetPreferences), 1);
+    QVERIFY(sentKeys(core.last(Ipc::IpcMsgType::SetPreferences)).contains(QStringLiteral("maxConnections")));
+}
+
+// Opened without a core, OK after the reconnect: old GUI values and empty lists went out
+void TestOptionsDialogSizing::aReconnectNeverWipesTheCoresLists()
+{
+    testing::MockCore core;
+    answerOptions(core);
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    OptionsDialog clean(&ipc, nullptr);
+    OptionsDialog edited(&ipc, nullptr);
+    edited.m_nickEdit->setText(QStringLiteral("typed"));
+    edited.m_applyBtn->setEnabled(true);
+    edited.m_newsServers.append(QCborMap{{QStringLiteral("name"), QStringLiteral("Mine")}});
+
+    ipc.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+    // before the lists arrived: not sent
+    edited.saveSchedulerData();
+    edited.saveNewsServers();
+    edited.saveIndexers();
+    edited.saveFeeds();
+    QTRY_VERIFY(edited.m_schedulesLoaded && edited.m_newsServersLoaded && edited.m_indexersLoaded && edited.m_feedsLoaded);
+    for (const auto type : {Ipc::IpcMsgType::SaveSchedules, Ipc::IpcMsgType::SetNewsServers,
+                            Ipc::IpcMsgType::SetIndexers, Ipc::IpcMsgType::SetIndexerFeeds})
+        QCOMPARE(core.count(type), 0);
+
+    // untouched: follows the core
+    QTRY_COMPARE(clean.m_nickEdit->text(), QStringLiteral("core nick"));
+    QCOMPARE(clean.m_maxConnectionsSpin->value(), 777);
+
+    // edited: only the edit goes out, a row typed offline joins the core's
+    QCOMPARE(edited.m_nickEdit->text(), QStringLiteral("typed"));
+    QVERIFY(edited.sendCoreSettings());
+    QTRY_COMPARE(core.count(Ipc::IpcMsgType::SetPreferences), 1);
+    QCOMPARE(sentKeys(core.last(Ipc::IpcMsgType::SetPreferences)), QStringList{QStringLiteral("nick")});
+    QCOMPARE(edited.m_newsServers.size(), 2);
+    edited.saveNewsServers();
+    QTRY_COMPARE(core.count(Ipc::IpcMsgType::SetNewsServers), 1);
+    QCOMPARE(core.last(Ipc::IpcMsgType::SetNewsServers).fieldArray(0).size(), 2);
+}
+
+void TestOptionsDialogSizing::aFailedCoreSaveIsReported()
+{
+    const auto reply = [](const QCborMap& map) { return Ipc::IpcMessage::makeResult(1, true, map); };
+    const QString file = QStringLiteral("/config/preferences.yml");
+    QVERIFY(prefSaveProblem(reply({{QStringLiteral("saved"), true}})).isEmpty());
+    QVERIFY(prefSaveProblem(reply({{QStringLiteral("saved"), false}, {QStringLiteral("preferencesFile"), file}}))
+                .contains(file));
+    QVERIFY(!prefSaveProblem(Ipc::IpcMessage{}).isEmpty());   // connection dropped
+}
+
+void TestOptionsDialogSizing::ratioNoteFollowsTheUpload()
+{
+    QVERIFY(ratioNote(0, true).isEmpty());
+    QVERIFY(ratioNote(12, true).contains(QStringLiteral("1:4")));
+    QVERIFY(ratioNote(25, true).contains(QStringLiteral("1:10")));
+    QVERIFY(ratioNote(25, false) != ratioNote(25, true));
 }
 
 // Pair Phone: public rooms checked, private and anonymous ones not, no more than the code takes

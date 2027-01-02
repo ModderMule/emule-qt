@@ -11,6 +11,9 @@ namespace eMule::ops {
 /// `netBlocked`, `netBlockReason`, `boundInterface`: the bound-interface state.
 void insertBindState(QCborMap& info);
 
+/// `listenTcpPort`, `listenUdpPort`: the eD2K ports in use, 0 = closed (GUI's Low ID hint).
+void insertListenPorts(QCborMap& info);
+
 /// `publicIPCC`, `publicIPv6CC`: country of our own addresses, "" when unknown (GUI flags).
 void insertOwnCountries(QCborMap& info);
 

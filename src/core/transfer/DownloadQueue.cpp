@@ -540,6 +540,14 @@ QString sourceLogText(const UpDownClient& s)
     return QStringLiteral("ID %1, port %2").arg(argStr(s.userIDHybrid()), argStr(s.userPort()));
 }
 
+/// Is @p port ours on our public IP? With a mapping that is the router's port. The local one
+/// counts too while the source could be an old record of us; a different user hash rules that
+/// out, and then it is another client behind the same IP (#383).
+bool isOwnPublicPort(uint16 port, bool otherHash)
+{
+    return otherHash ? port == theApp.advertisedTcpPort() : theApp.isOwnTcpPort(port);
+}
+
 /// True when the candidate source describes this very client. Sources arrive from
 /// three directions (source exchange, Kad, and server answers) and every one of them
 /// can hand us back our own address, so this is checked for all of them.
@@ -552,8 +560,10 @@ QString sourceLogText(const UpDownClient& s)
 /// CanAddSource deliberately lives in PartFile::addClientSources instead: the
 /// original applies it only to source-exchange and search results, never to Kad
 /// answers, which carry buddy details this check knows nothing about.
+///
+/// @p otherHash: the source has a user hash and it is not ours.
 bool isSelf(uint32 hybridID, uint16 port,
-            const Address& serverAddr, uint16 serverPort)
+            const Address& serverAddr, uint16 serverPort, bool otherHash)
 {
     const uint32 ed2kID = isLowID(hybridID) ? hybridID : htonl(hybridID);
 
@@ -568,14 +578,14 @@ bool isSelf(uint32 hybridID, uint16 port,
             if (theApp.serverConnect->localIP() == ed2kID)
                 return true;
         } else if (theApp.serverConnect->clientID() == ed2kID &&
-                   theApp.isOwnTcpPort(port)) {
+                   isOwnPublicPort(port, otherHash)) {
             return true;
         }
     }
 
     auto* kadInst = kad::Kademlia::instance();
     if (kadInst && kadInst->isConnected() && !kadInst->isFirewalled() &&
-        kadInst->getIPAddress() == hybridID && theApp.isOwnTcpPort(port))
+        kadInst->getIPAddress() == hybridID && isOwnPublicPort(port, otherHash))
         return true;
 
     return false;
@@ -604,8 +614,10 @@ UpDownClient* DownloadQueue::checkAndAddSource(PartFile* file, UpDownClient* sou
         return nullptr;
 
     // Never add ourselves as a source for our own download.
+    const bool otherHash = source->hasValidHash()
+                           && !md4equ(source->userHash(), thePrefs.userHash().data());
     if (isSelf(source->userIDHybrid(), source->userPort(),
-               source->serverAddress(), source->serverPort())) {
+               source->serverAddress(), source->serverPort(), otherHash)) {
         logDebug([&]() -> QString { return QStringLiteral("Source rejected — that is us: %1").arg(sourceLogText(*source)); });
         return nullptr;
     }
@@ -779,9 +791,16 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         return;
     }
 
-    // Self-loop check (MFC:1525-1526)
+    // Self-loop check (MFC:1525-1526). Not MFC: our own hash is us at any address, and a
+    // firewalled source (3/5/6/7) with another hash is not: it is never dialled at this
+    // IPv4 and port, so behind a shared IP the same port number means nothing (#383).
+    const bool hashKnown = clientHash && !isnulmd4(clientHash);
+    if (hashKnown && md4equ(clientHash, thePrefs.userHash().data()))
+        return;
+    const bool directType = sourceType == 1 || sourceType == 4;
     auto* kadInst = kad::Kademlia::instance();
-    if (kadInst && ip == kadInst->getIPAddress() && theApp.isOwnTcpPort(tcpPort))
+    if ((directType || !hashKnown) && kadInst && ip == kadInst->getIPAddress()
+        && isOwnPublicPort(tcpPort, hashKnown))
         return;
 
     // Common finalization: checkAndAddSource + tryToConnect or delete

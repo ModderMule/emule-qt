@@ -1417,6 +1417,16 @@ std::unique_ptr<Packet> KnownFile::buildSrcInfoPacket(
     constexpr uint16 maxSources = 500;
     uint16 count = 0;
 
+    // A HighID requester on a LowID's own server can have it called back over plain TCP
+    // (#382). v3+ only: older readers stay as in MFC. A tenth of the answer at most, so
+    // these never crowd out sources that can be dialled.
+    constexpr uint16 maxCallbackSources = maxSources / 10;
+    uint16 callbackCount = 0;
+    const bool canUseCallback = (extSX || usedVersion >= 3) && !forClient->hasLowID()
+                                && forClient->serverAddress().isIPv4()
+                                && forClient->serverAddress().toNetworkUint32() != 0
+                                && forClient->serverPort() != 0;
+
     for (const auto* client : candidates) {
         if (count >= maxSources)
             break;
@@ -1439,7 +1449,13 @@ std::unique_ptr<Packet> KnownFile::buildSrcInfoPacket(
                               && client->serverPort() != 0;
         const bool lowIdRoute = extSX
                                 && (client->hasConnectedOnce() || client->hasRelayableBuddyRoute());
-        if (client->hasLowID() && !lowIdV6 && !lowIdNat && !lowIdRoute)
+        // Only the callback route left: the LowID must be one we met, on the requester's server
+        const bool callbackOnly = client->hasLowID() && !lowIdV6 && !lowIdNat && !lowIdRoute;
+        if (callbackOnly
+            && (!canUseCallback || callbackCount >= maxCallbackSources
+                || client->userIDHybrid() == 0 || !client->hasConnectedOnce()
+                || client->serverAddress() != forClient->serverAddress()
+                || client->serverPort() != forClient->serverPort()))
             continue;
 
         // An address-less client can't be described — except on the ExtSX path, where
@@ -1496,6 +1512,8 @@ std::unique_ptr<Packet> KnownFile::buildSrcInfoPacket(
         }
 
         ++count;
+        if (callbackOnly)
+            ++callbackCount;
     }
 
     // Our own record carrying CT_MOD_BUDDY_OFFER, for a LowID requester without a buddy.

@@ -15,6 +15,7 @@
 #include "net/PortTestApi.h"
 #include "net/PortTestGate.h"
 #include "ipfilter/IPFilter.h"
+#include "portmap/PortMapper.h"
 #include "prefs/Preferences.h"
 #include "kademlia/KadFirewallTester.h"
 #include "kademlia/Kademlia.h"
@@ -160,6 +161,17 @@ void insertListeners(QCborMap& out, PortTestApi::Network network)
         return;
     }
     out.insert(QStringLiteral("listeners"), PortTestApi::shownListeners(all));
+}
+
+/// `mapped`: the ports the router opened for @p network on our request (#377); absent: none.
+void insertMapped(QCborMap& out, PortTestApi::Network network)
+{
+    if (!theApp.portMapper)
+        return;
+    const bool shared = Ed3kBridge::udpPort() != 0 && Ed3kBridge::udpPort() == theApp.listeningUdpPort();
+    const QCborArray mapped = PortTestApi::mappedPorts(theApp.portMapper->mappings(), network, shared);
+    if (!mapped.isEmpty())
+        out.insert(QStringLiteral("mapped"), mapped);
 }
 
 QString networkName(PortTestApi::Network network)
@@ -414,6 +426,7 @@ void run(int network, Done callback)
     Done done = [network, callback = std::move(callback)](bool ok, const QCborMap& result, int failure, const QString& detail) {
         QCborMap out = result;
         insertListeners(out, static_cast<PortTestApi::Network>(network));
+        insertMapped(out, static_cast<PortTestApi::Network>(network));
         callback(ok, out, failure, detail);
     };
     const auto fail = [&done](PortTestApi::Failure f, const QString& detail) { done(false, {}, int(f), detail); };

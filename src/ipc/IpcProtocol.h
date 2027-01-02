@@ -192,6 +192,7 @@ enum class IpcMsgType : int {
     /// targets: [{family: 4|6, ip, tcp?: {open, reason}, udp?: {open, reason}}]}] or an
     /// Error [PortTestApi::Failure, English detail, {listeners, ...}]. Always along:
     /// listeners: [{address, port, tcp}], the sockets open now; BitTorrent: configuredPort.
+    /// mapped? (both): [{port, internalPort, tcp, family, method}], opened by PCP/NAT-PMP/UPnP.
     /// Runs the emule-qt.org port test from the daemon (PortTestRunner); takes up to ~20 s.
     TestPorts            = 224,
     /// [dir?: string] → [ok, [{kind: 0 eMule | 1 aMule, dir, wine?, nick, tempDirs: [string],
@@ -1495,7 +1496,9 @@ enum class IpcMsgType : int {
     /// the links of a link container (DLC, RSDF, CCF; the extension of fileName picks the plugin). DLC
     /// asks JD's key service. PushHosterLinks follows with item 0 and its container map; grab (dropped
     /// onto the Link Grabber) puts the links there while it is on, the map says grabbed. Failure
-    /// while hoster downloads or the resolver are off
+    /// while hoster downloads or the resolver are off.
+    /// Field 3 add: bool (optional, the phone app): all its links go into the downloads, no push and
+    /// no GUI asks; answered once it was read: [ok, {added: int}] or [false, {error: "code: text"}]
     OpenHosterContainer     = 1109,
     /// [urls: string (links, one per line), crypted: string, jk: string, k: string, package: string,
     ///  passwords: [string], source: string] -> [ok, {token}]; a Click'n'Load post the GUI took

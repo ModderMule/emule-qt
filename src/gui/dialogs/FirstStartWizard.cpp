@@ -3,6 +3,7 @@
 
 #include "dialogs/LegacyImportPage.h"
 #include "dialogs/PortChangeNotice.h"
+#include "dialogs/PrefSaveNotice.h"
 #include "dialogs/PortTest.h"
 #include "dialogs/VpnPromo.h"
 #include "dialogs/RouterPage.h"
@@ -789,7 +790,7 @@ void FirstStartWizard::onPortTest()
     }
     // The core has to listen on the ports being tested (MFC rebinds first)
     pushPorts(/*withUPnP*/ false, [this, tcp, udp](bool) {
-        PortTest::NetworkTest::run(m_ipc, this, m_portTestBtn, PortTest::Network::Ed2k,
+        PortTest::NetworkTest::run(m_ipc, this, m_portTestBtn, PortTest::Network::Ed2k, /*others*/ false,
                                    [this, tcp, udp] { PortTest::open(m_ipc, this, tcp, udp); });
     });
 }
@@ -1027,6 +1028,7 @@ void FirstStartWizard::finish()
                 if (ipc)
                     ipc->sendRestart();
             });
+            showPrefSaveResult(parent, resp);
         });
     } else {
         thePrefs.save();

@@ -22,6 +22,7 @@
 ///   srchybrid/ListenSocket.cpp:852-1046 the shared multipacket handler
 /// Normative spec: docs/protocol/ipv6-spec.md §3.3 (ExtSX), §0.3 (tag encodings).
 
+#include "TestFixtures.h"
 #include "TestHelpers.h"
 #include "NatTestEnv.h"
 #include "app/AppContext.h"
@@ -522,6 +523,10 @@ private slots:
     void lowIdSentToQuicPeerWithServer_data();
     void lowIdSentToQuicPeerWithServer();
     void lowIdWithoutServerNotSent();
+    void extSxIdKeepsItsByteOrder_data();
+    void extSxIdKeepsItsByteOrder();
+    void lowIdSentForSameServerCallback_data();
+    void lowIdSentForSameServerCallback();
     void requestedVersionIgnoredForExtSxPeer_data();
     void requestedVersionIgnoredForExtSxPeer();
 
@@ -1213,6 +1218,103 @@ void tst_SourceExchangeCompat::lowIdWithoutServerNotSent()
     auto* peer = track(makeRequester(/*extSX*/ true, true));
     peer->setSupportsNatTQuic(true);
     QVERIFY(srcInfoFor(*file, peer, SOURCEEXCHANGEEXT_VERSION) == nullptr);
+}
+
+// #381: an ID that looks like the other kind when byte-swapped came back as another client.
+void tst_SourceExchangeCompat::extSxIdKeepsItsByteOrder_data()
+{
+    QTest::addColumn<uint32>("id");
+    for (const uint32 id : {1u, 255u, 256u, 257u, 65536u, 0x00012345u, 0x00FFFF00u})
+        QTest::addRow("LowID %u", id) << id;
+    QTest::newRow("HighID x.0") << Address::fromString(QStringLiteral("203.0.113.0")).toUint32();
+    QTest::newRow("HighID x.7") << Address::fromString(QStringLiteral("203.0.113.7")).toUint32();
+}
+
+void tst_SourceExchangeCompat::extSxIdKeepsItsByteOrder()
+{
+    QFETCH(uint32, id);
+    eMule::testing::KadFixture kad{eMule::testing::KadMode::Connected};
+    QVERIFY(!theApp.isFirewalled());
+
+    auto* src = track(makeHighIdClient(QStringLiteral("203.0.113.9"), 4662, 0x42));
+    src->setUserIDHybrid(id);
+    if (!isLowID(id))
+        src->setUserAddress(Address::fromHostOrder(id));
+    src->setConnectedOnce(true);
+
+    auto file = makeFile({ src });
+    auto* peer = track(makeRequester(/*extSX*/ true, true));
+    auto packet = srcInfoFor(*file, peer, SOURCEEXCHANGEEXT_VERSION);
+    QVERIFY(packet != nullptr);
+    const QByteArray body = answerBody(*packet, /*isSX2*/ true);
+    QCOMPARE(readU32(body.constData(), 2), htonl(id));
+
+    parseInto(body, SOURCEEXCHANGEEXT_VERSION, true, peer, [&](PartFile& pf) {
+        QCOMPARE(pf.sourceCount(), 1);
+        auto* learned = pf.srcList().front();
+        QCOMPARE(learned->userIDHybrid(), id);
+        QCOMPARE(learned->hasLowID(), isLowID(id));
+        QCOMPARE(learned->serverAddress().toString(), QStringLiteral("1.2.3.4"));
+        QCOMPARE(learned->serverPort(), uint16(4661));
+        if (!isLowID(id))
+            QCOMPARE(learned->connectAddress(), Address::fromHostOrder(id));
+    });
+}
+
+// #382: without QUIC a LowID still goes to a HighID on the same server, which can have the
+// server call it back. Anyone else gets nothing, as in MFC.
+void tst_SourceExchangeCompat::lowIdSentForSameServerCallback_data()
+{
+    QTest::addColumn<bool>("extSX");
+    QTest::addColumn<uint8>("version");
+    QTest::addColumn<bool>("sent");
+    QTest::newRow("classic v2") << false << uint8(2) << false;
+    QTest::newRow("classic v3") << false << uint8(3) << true;
+    QTest::newRow("classic v4") << false << uint8(4) << true;
+    // ExtSX sends any LowID we met already
+    QTest::newRow("extSX") << true << uint8(SOURCEEXCHANGEEXT_VERSION) << true;
+}
+
+void tst_SourceExchangeCompat::lowIdSentForSameServerCallback()
+{
+    QFETCH(bool, extSX);
+    QFETCH(uint8, version);
+    QFETCH(bool, sent);
+    constexpr uint32 kLowId = 0x00010100;
+
+    auto* low = track(makeHighIdClient(QStringLiteral("203.0.113.9"), 4662, 0x42));
+    low->setUserIDHybrid(kLowId);
+    low->setConnectedOnce(true);
+    auto file = makeFile({ low });
+    auto* peer = track(makeRequester(extSX, extSX));
+
+    auto packet = srcInfoFor(*file, peer, version);
+    QCOMPARE(packet != nullptr, sent);
+    if (packet) {
+        eMule::testing::KadFixture kad{eMule::testing::KadMode::Connected};
+        parseInto(answerBody(*packet, /*isSX2*/ true), version, true, peer, [&](PartFile& pf) {
+            QCOMPARE(pf.sourceCount(), 1);
+            QCOMPARE(pf.srcList().front()->userIDHybrid(), kLowId);
+            QCOMPARE(pf.srcList().front()->serverPort(), uint16(4661));
+        });
+    }
+    if (extSX)
+        return;
+
+    // Never met it
+    low->setConnectedOnce(false);
+    QVERIFY(srcInfoFor(*file, peer, version) == nullptr);
+    low->setConnectedOnce(true);
+    // Another server: same IP, other port; then another IP
+    peer->setServerPort(4662);
+    QVERIFY(srcInfoFor(*file, peer, version) == nullptr);
+    peer->setServerPort(4661);
+    peer->setServerAddress(Address::fromString(QStringLiteral("1.2.3.5")));
+    QVERIFY(srcInfoFor(*file, peer, version) == nullptr);
+    peer->setServerAddress(low->serverAddress());
+    // A LowID requester cannot be dialled back
+    peer->setUserIDHybrid(0x00000777);
+    QVERIFY(srcInfoFor(*file, peer, version) == nullptr);
 }
 
 void tst_SourceExchangeCompat::addressLessSourceKeptOnExtSxPath()

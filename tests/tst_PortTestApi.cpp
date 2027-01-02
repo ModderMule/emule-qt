@@ -6,10 +6,13 @@
 #include "net/BindAddress.h"
 #include "net/PortTestApi.h"
 #include "net/PortTestGate.h"
+#include "portmap/PortMapTypes.h"
 
 #include <QCborMap>
 #include <QTest>
 #include <QUrlQuery>
+
+#include <vector>
 
 using namespace eMule;
 using namespace eMule::PortTestApi;
@@ -34,6 +37,7 @@ private slots:
     void boundInterfaceFamilies();
     void serverSources();
     void filterGate();
+    void routerPorts();
 };
 
 void tst_PortTestApi::urlBitTorrent()
@@ -296,6 +300,39 @@ void tst_PortTestApi::serverSources()
     // an older server answers 404 with a WP error
     QVERIFY(parseSources(R"({"code":"rest_no_route","message":"No route"})").isEmpty());
     QVERIFY(parseSources("<html>").isEmpty());
+}
+
+void tst_PortTestApi::routerPorts()
+{
+    const auto mapping = [](PortMapPurpose purpose, PortMapProtocol protocol, uint16 internal, uint16 external) {
+        PortMapping m;
+        m.request.purpose = purpose;
+        m.request.protocol = protocol;
+        m.request.internalPort = internal;
+        m.externalPort = external;
+        m.method = PortMapMethod::NatPmp;
+        return m;
+    };
+    const std::vector<PortMapping> all{
+        mapping(PortMapPurpose::Ed2kTcp, PortMapProtocol::Tcp, 5662, 5662),
+        mapping(PortMapPurpose::Ed2kClientUdp, PortMapProtocol::Udp, 5672, 40001),
+        mapping(PortMapPurpose::WebServer, PortMapProtocol::Tcp, 4711, 4711),
+        mapping(PortMapPurpose::BtTcp, PortMapProtocol::Tcp, 6588, 0),   // not granted
+        mapping(PortMapPurpose::BtUdp, PortMapProtocol::Udp, 6588, 6588),
+    };
+    const QCborArray ed2k = PortTestApi::mappedPorts(all, PortTestApi::Network::Ed2k, false);
+    QCOMPARE(ed2k.size(), 2);
+    const QCborMap udp = ed2k.at(1).toMap();
+    QCOMPARE(udp.value(QStringLiteral("port")).toInteger(), 40001);
+    QCOMPARE(udp.value(QStringLiteral("internalPort")).toInteger(), 5672);
+    QCOMPARE(udp.value(QStringLiteral("family")).toInteger(), 4);
+    QCOMPARE(udp.value(QStringLiteral("method")).toString(), QStringLiteral("NAT-PMP"));
+    QVERIFY(!udp.value(QStringLiteral("tcp")).toBool());
+
+    QCOMPARE(PortTestApi::mappedPorts(all, PortTestApi::Network::BitTorrent, false).size(), 1);
+    // ed3k: its own mapping, or eD2K's UDP one on a shared port
+    QVERIFY(PortTestApi::mappedPorts(all, PortTestApi::Network::Ed3k, false).isEmpty());
+    QCOMPARE(PortTestApi::mappedPorts(all, PortTestApi::Network::Ed3k, true), QCborArray{ed2k.at(1)});
 }
 
 void tst_PortTestApi::filterGate()

@@ -11,6 +11,8 @@
 #include "app/UiState.h"   // kStatsColorCount — the palette this dialog edits
 #include "utils/FileAssociation.h"
 
+#include <QCborMap>
+#include <QCborValue>
 #include <QColor>
 #include "dialogs/RememberedSizeDialog.h"
 #include <QHash>
@@ -229,7 +231,17 @@ private:
     void updateWebEnabledStates();
 
     void loadSettings();
-    void saveSettings();
+    /// False: the core is not connected and has changes to get; they stay in the pages
+    [[nodiscard]] bool saveSettings();
+    /// SetPreferences with every core setting as shown
+    [[nodiscard]] Ipc::IpcMessage coreSettings() const;
+    /// saveSettings()'s core part; needs m_ipc
+    [[nodiscard]] bool sendCoreSettings();
+    [[nodiscard]] bool hasUnsavedCoreChanges();
+    /// Fills the pages from a GetPreferences map, which drops edits
+    void showCoreValues(const QCborMap& prefs);
+    /// On connect: what could not be read when the dialog opened
+    void loadMissingCoreValues();
     /// Incoming/temp fields: full paths, distinct, created on request. Fails on the page.
     /// Typed checks now; a local core's folders are looked at (and created) on a
     /// worker, then @p onValid runs. Nothing runs when a check fails.
@@ -272,6 +284,8 @@ private:
     void updateSlotRateRange();
     /// Holds the limit sliders to the UL:DL ratio while moved; only with both limits on
     void linkLimitSliders(bool downMoved);
+    /// Speed and UL:DL ratio at the cursor while @p slider is dragged
+    void showLimitTip(const QSlider* slider);
     void applyWizardResult(const QCborMap& applied);
     void loadSchedulerData();
     void saveSchedulerData();
@@ -412,7 +426,8 @@ private:
     bool m_checking = false;               ///< OK/Apply waits for the disk
     bool m_loading = false;              // true while IPC callback populates widgets
     bool m_linkingLimits = false;        // one limit slider is moving the other
-    bool m_daemonSettingsLoaded = false;  // true after IPC GetPreferences callback
+    bool m_coreValuesShown = false;      // pages filled by the core, not from the GUI's copy
+    QHash<QString, QCborValue> m_savedSettings;   ///< coreSettings() as last loaded or stored
     Ed3kOptionsPages* m_ed3kPages = nullptr;   ///< the ed3k group's pages
     QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds
     IntegrationsPage* m_integrationsPage = nullptr;   ///< Advanced > Integrations
@@ -875,11 +890,33 @@ private:
         time_t endTime = 0;
         int day = 0;
         bool enabled = false;
-        struct Action { int type = 0; QString value; };
+        struct Action {
+            int type = 0;
+            QString value;
+            bool operator==(const Action&) const = default;
+        };
         std::vector<Action> actions;
+        bool operator==(const SchedUiEntry&) const = default;
     };
     std::vector<SchedUiEntry> m_schedEntries;
     int m_schedSelectedIndex = -1;
+
+    /// The lists that travel over their own opcodes
+    struct CoreLists {
+        bool scheduler = false;
+        std::vector<SchedUiEntry> schedules;
+        QList<QCborMap> newsServers;
+        QList<QCborMap> indexers;
+        QList<QCborMap> feeds;
+        bool operator==(const CoreLists&) const = default;
+    };
+    [[nodiscard]] CoreLists coreLists();   ///< as shown, open rows included
+    CoreLists m_savedLists;                ///< as last loaded or stored
+    // A list the core never sent is not saved either: it would wipe the core's
+    bool m_schedulesLoaded = false;
+    bool m_newsServersLoaded = false;
+    bool m_indexersLoaded = false;
+    bool m_feedsLoaded = false;
 
     // Statistics page controls
     QSlider*     m_statsGraphUpdateSlider = nullptr;

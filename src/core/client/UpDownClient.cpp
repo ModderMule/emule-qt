@@ -233,7 +233,7 @@ void UpDownClient::init()
     m_captchasSent = 0;
 
     m_buddyAddress = Address();
-    setLastBuddyPingPongTime();   // first ping after 10 min, as MFC BaseClient.cpp:166
+    setLastBuddyPingPongTime();   // first ping after one interval, as MFC BaseClient.cpp:166
     m_lastIncomingBuddyPing = getTickCount();   // first incoming ping taken after 3 min
     setBuddyID(nullptr);
 
@@ -5022,7 +5022,7 @@ void UpDownClient::processBuddyPing()
     kad::logKad(QStringLiteral("Kad: BUDDYPING from %1, sending BUDDYPONG").arg(ipstr(m_connectAddress)));
     auto packet = std::make_unique<Packet>(OP_BUDDYPONG, 0, OP_EMULEPROT);
     sendPacket(std::move(packet));
-    // Not MFC: MFC stamps the shared field here, so the peer's next 10-min ping lands before
+    // Not MFC: MFC stamps the shared field here, so a stock peer's next 10-min ping lands before
     // its 13-min allowance and every second ping goes unanswered. Our own schedule is untouched.
     m_lastIncomingBuddyPing = getTickCount();
 }
@@ -5113,7 +5113,7 @@ void UpDownClient::processBuddyClaim(const uint8* data, uint32 size)
 // ===========================================================================
 // Buddy ping/pong scheduling — MFC srchybrid/UpdownClient.h:180-182
 //
-// m_lastBuddyPingPongTime holds the *next allowed* time of our own ping (every 10 min).
+// m_lastBuddyPingPongTime holds the *next allowed* time of our own ping (kBuddyPingIntervalMs).
 // Not MFC: incoming pings have their own field and a plain 3-min flood limit. MFC checks
 // "13 min after the last ping or pong" off the shared field, which answers only every second
 // 10-min ping — too close to a 25-min silence limit (ClientReqSocket::kBuddySilenceLimitMs).
@@ -5127,7 +5127,7 @@ bool UpDownClient::allowIncomingBuddyPingPong() const
 // ===========================================================================
 // sendBuddyPingPong — MFC BaseClient.cpp SendBuddyPingPong
 //
-// Whether the 10-minute keep-alive is due. ClientList::processKadList() sends the actual
+// Whether the keep-alive is due. ClientList::processKadList() sends the actual
 // OP_BUDDYPING.
 // ===========================================================================
 
@@ -5138,7 +5138,7 @@ bool UpDownClient::sendBuddyPingPong() const
 
 void UpDownClient::setLastBuddyPingPongTime()
 {
-    m_lastBuddyPingPongTime = getTickCount() + MIN2MS(10);
+    m_lastBuddyPingPongTime = getTickCount() + kBuddyPingIntervalMs;
 }
 
 // Not MFC: with several served buddies the relay load is bounded per buddy.
@@ -5173,7 +5173,7 @@ void UpDownClient::noteCallbackRelayed(uint32 senderIp)
 
 bool UpDownClient::servedBuddyLinkWasSilent() const
 {
-    // Kad v0 never pings; under 15 min a 10-min pinger may not have pinged yet
+    // Kad v0 never pings; under 15 min a stock 10-min pinger may not have pinged yet
     return m_servedBuddy && m_kadState == KadState::ConnectedBuddy && m_kadVersion > 0
            && !m_buddyPingHeard && !m_buddyLinkRelayed
            && std::time(nullptr) - m_kadStateSince >= ClientList::kSilentBuddyMinLinkSecs;

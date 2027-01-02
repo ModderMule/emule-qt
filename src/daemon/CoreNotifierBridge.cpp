@@ -481,6 +481,7 @@ bool CoreNotifierBridge::broadcastServerState()
                     && theApp.serverConnect->isLowID());
     info.insert(QStringLiteral("clientID"),   static_cast<qint64>(theApp.ed2kClientID()));
     insertBindState(info);
+    ops::insertListenPorts(info);
     if (connected && theApp.serverConnect) {
         info.insert(QStringLiteral("publicIP"),
                     static_cast<qint64>(theApp.publicIP()));
@@ -755,6 +756,7 @@ IpcMessage CoreNotifierBridge::buildKadUpdate()
     info.insert(QStringLiteral("files"),  static_cast<qint64>(kad ? kad->getKademliaFiles() : 0));
     // Status bar shows eD2K (Kad) counts from this one push (#167)
     ops::insertEd2kCounts(info);
+    ops::insertListenPorts(info);
     if (kadConnected && kad) {
         info.insert(QStringLiteral("usersExperimental"),
                     static_cast<qint64>(kad->getKademliaUsers(true)));

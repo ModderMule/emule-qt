@@ -52,6 +52,8 @@ public:
     /// What changed since setCheckedPaths() / sharedDirsSent(), for the core
     [[nodiscard]] SharedDirsEdit sharedDirsEdit() const;
     void sharedDirsSent();
+    /// The core never got @p edit: it counts as not sent again
+    void sharedDirsNotTaken(const SharedDirsEdit& edit);
     [[nodiscard]] QStringList checkedPaths() const;
     [[nodiscard]] bool isChecked(const QModelIndex& index) const;
     [[nodiscard]] bool hasCheckedBelow(const QModelIndex& index) const;

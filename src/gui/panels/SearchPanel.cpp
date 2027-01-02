@@ -19,6 +19,7 @@
 #include "dialogs/FindInListDialog.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/IpcFeedback.h"
 #include "utils/ListActivation.h"
 #include "utils/Log.h"
@@ -1902,6 +1903,8 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     QString singleEd2kHash;
     QString singleEd3kRoot;
     bool singleHasDetails = false;
+    bool singleOwned = false;   ///< shared or known: a finished file of ours
+    QString singleFolder;       ///< its folder on the core's host, empty if not known
     QString singleHash;
     QString singleName;
     int64_t singleSize = 0;
@@ -1945,6 +1948,8 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             singleEd2kHash = result->ed2kHash();
             singleEd3kRoot = result->isEd3k() ? result->ed3kRoot : QString();
             singleHasDetails = hasDetails(*result);
+            singleOwned = result->knownType == 1 || result->knownType == 3;
+            singleFolder = result->localFolder;
         }
     }
 
@@ -2034,6 +2039,16 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 if (const auto* r = refAt(idx).row; r && r->isWeb())
                     web.append(metaRow(*r));
             metaActions()->showWebLinks(tab->searchID, web);
+        });
+    }
+
+    // Open Folder — advanced mode, a file we have (#376). Not MFC. Grey: core on another
+    // host, or a known file whose folder this session has not seen
+    if (ext && singleOwned) {
+        auto* folderAction = m_contextMenu->addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"));
+        folderAction->setEnabled(!singleFolder.isEmpty() && m_ipc && m_ipc->isLocalConnection());
+        connect(folderAction, &QAction::triggered, this, [this, singleFolder, singleName] {
+            whenLocalFile(this, singleFolder, singleName, [this, singleFolder] { openLocal(this, singleFolder); });
         });
     }
 

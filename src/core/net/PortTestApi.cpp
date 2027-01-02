@@ -5,6 +5,7 @@
 
 #include "app/AppConfig.h"
 #include "net/BindAddress.h"
+#include "portmap/PortMapTypes.h"
 
 #include <QCborMap>
 #include <QHostAddress>
@@ -62,6 +63,34 @@ QCborArray shownListeners(const QCborArray& listeners)
             out.append(v);
     }
     return out.isEmpty() ? listeners : out;
+}
+
+QCborArray mappedPorts(const std::vector<PortMapping>& mappings, Network network, bool ed3kOnEd2kPort)
+{
+    const auto belongs = [network, ed3kOnEd2kPort](PortMapPurpose purpose) {
+        switch (network) {
+        case Network::BitTorrent:
+            return purpose == PortMapPurpose::BtTcp || purpose == PortMapPurpose::BtUdp;
+        case Network::Ed3k:
+            return purpose == (ed3kOnEd2kPort ? PortMapPurpose::Ed2kClientUdp : PortMapPurpose::Ed3kUdp);
+        case Network::Ed2k:
+            return purpose == PortMapPurpose::Ed2kTcp || purpose == PortMapPurpose::Ed2kClientUdp;
+        }
+        return false;
+    };
+    QCborArray out;
+    for (const PortMapping& m : mappings) {
+        if (m.externalPort == 0 || !belongs(m.request.purpose))
+            continue;
+        out.append(QCborMap{
+            {QStringLiteral("port"), qint64(m.externalPort)},
+            {QStringLiteral("internalPort"), qint64(m.request.internalPort)},
+            {QStringLiteral("tcp"), m.request.protocol == PortMapProtocol::Tcp},
+            {QStringLiteral("family"), m.request.family == PortMapFamily::IPv6 ? 6 : 4},
+            {QStringLiteral("method"), portMapMethodName(m.method)},
+        });
+    }
+    return out;
 }
 
 QUrl url(const Request& request)

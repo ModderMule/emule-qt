@@ -4826,16 +4826,15 @@ void PartFile::addClientSources(SafeMemFile& data, uint8 clientSXVersion, bool i
 
         // v3+ clients send IDs in hybrid (host order) format so high-ID clients
         // with an address ending in .0 aren't falsely switched to a low-ID.
-        // Validation needs the ED2K (network order) representation; the raw
-        // userId is handed to UpDownClient along with the ed2kID flag below,
-        // which does its own conversion — so don't mutate userId here.
+        // Validation needs the ED2K (network order) representation.
         const uint32 userIdEd2k = (version < 3) ? userId : htonl(userId);
 
-        // The hybrid form is what identifies a low ID; for v<3 the id arrives in
-        // ED2K order and only high IDs get converted.
-        const uint32 userIdHybrid = (version < 3)
-            ? (isLowID(userId) ? userId : htonl(userId))
-            : userId;
+        // The hybrid form is what identifies a low ID. ExtSX sends htonl(hybrid) for every
+        // ID, so it is always swapped: LowID 256 or an IP ending in .0 looks like the other
+        // kind in wire order (#381). Classic v1/v2 send a LowID raw, v3+ the hybrid itself.
+        const uint32 userIdHybrid = extSX         ? ntohl(userId)
+                                    : version < 3 ? (isLowID(userId) ? userId : ntohl(userId))
+                                                  : userId;
 
         // LowID routes: drop any part we must not dial (bogus, filtered, banned). A HighID
         // is reached at its ID, so the route tags mean nothing there.
@@ -4932,9 +4931,10 @@ void PartFile::addClientSources(SafeMemFile& data, uint8 clientSXVersion, bool i
         // A source reachable only over IPv6 is constructed as a LowID client: its v4
         // field is meaningless, and feeding it through would have us dialing garbage
         // (0xFFFFFFFF becomes 255.255.255.255).
-        const uint32 ctorId = v4Usable ? userId : 1u;
+        // Hybrid form, already converted above: the ctor must not guess the order again.
+        const uint32 ctorId = v4Usable ? userIdHybrid : 1u;
         auto* client = new UpDownClient(port, ctorId, serverIP, serverPort, this,
-                                        v4Usable && version < 3);
+                                        /*ed2kID*/ false);
         client->setSourceFrom(SourceFrom::SourceExchange);
 
         if (!userIPv6.isNull()) {

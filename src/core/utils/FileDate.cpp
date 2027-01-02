@@ -11,6 +11,7 @@
 #include <QMutexLocker>
 #include <QStorageInfo>
 
+#include <cstdint>
 #include <cstdlib>
 #include <optional>
 
@@ -95,6 +96,9 @@ void setLocalTimeVolumeProbe(std::function<bool(const QString&)> probe)
 bool sameFileDate(time_t stored, time_t onDisk, bool localTimeVolume)
 {
     if (stored == onDisk)
+        return true;
+    // known.met holds 32 bits: a date before 1970 came back as another one at each start
+    if (static_cast<std::uint32_t>(stored) == static_cast<std::uint32_t>(onDisk))
         return true;
     const long long diff = std::llabs(static_cast<long long>(stored) - static_cast<long long>(onDisk));
     // Exactly one hour on any volume: MorphXT and older eMule stored NTFS dates

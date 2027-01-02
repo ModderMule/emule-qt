@@ -2536,6 +2536,13 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     else
         forEachFileIn(scope, judge);
 
+    // Remembered as a copy of a shared file, and not changed since
+    const auto isKnownCopy = [&](const QString& key, const DiskEntry& entry) {
+        const auto dup = m_duplicates.constFind(key);
+        return dup != m_duplicates.constEnd() && dup->size == entry.size
+            && sameFileDate(dup->mtime, entry.mtime, isLocalTimeVolume(entry.directory));
+    };
+
     // 3. One file went and one came with the same size and date, and nothing else
     // fits: it was renamed. Keep the record and its hash.
     int relocated = 0;
@@ -2549,6 +2556,9 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         for (auto it = onDisk.constBegin(); it != onDisk.constEnd(); ++it) {
             const auto goneIt = gone.find(Stamp{it->size, it->mtime});
             if (goneIt == gone.end())
+                continue;
+            // a copy beside it (hard link, cp -p) was there before, it did not come (#372)
+            if (isKnownCopy(it.key(), *it))
                 continue;
             // A known file of that name, size and date joins by itself below — unless
             // it is the very file that went: same name in another directory is a move.
@@ -2598,6 +2608,51 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         toHash.push_back({entry.directory, entry.filename, entry.sharedDirectory, key,
                           entry.size, entry.mtime, volumeKeyFor(entry.directory)});
     };
+    // A copy that was moved or renamed (#372): it has no record in known.met to be found
+    // by. Same rules as for a shared file: name, size and date, or the only one that went
+    // and came with that size and date. Indexed at the first file nobody knows.
+    using CopyStamp = std::pair<uint64, time_t>;
+    struct CopiesOfStamp {
+        std::vector<DuplicateFile> copies;
+        int came = 0;   // files on disk not known as a copy
+    };
+    std::optional<std::map<CopyStamp, CopiesOfStamp>> copyIndex;
+    const auto findMovedCopy = [&](const DiskEntry& entry) -> std::optional<DuplicateFile> {
+        if (m_duplicates.isEmpty())
+            return std::nullopt;
+        if (!copyIndex) {
+            copyIndex.emplace();
+            for (const DuplicateFile& dup : std::as_const(m_duplicates))
+                (*copyIndex)[{dup.size, dup.mtime}].copies.push_back(dup);
+            for (auto it = onDisk.constBegin(); it != onDisk.constEnd(); ++it)
+                if (const auto at = copyIndex->find({it->size, it->mtime});
+                    at != copyIndex->end() && !isKnownCopy(it.key(), *it))
+                    ++at->second.came;
+        }
+        const auto at = copyIndex->find({entry.size, entry.mtime});
+        if (at == copyIndex->end())
+            return std::nullopt;
+        const DuplicateFile* named = nullptr;
+        const DuplicateFile* went = nullptr;
+        int goneCount = 0;
+        for (const DuplicateFile& dup : at->second.copies) {
+            const QFileInfo fi(dup.path);   // path strings only, no stat
+            if (fi.fileName().compare(entry.filename, Qt::CaseInsensitive) == 0) {
+                if (named && named->fileHash != dup.fileHash)
+                    return std::nullopt;   // two contents fit
+                named = &dup;
+            }
+            if (!present.contains(pathKey(dup.path)) && (full || scope.contains(pathKey(fi.absolutePath())))) {
+                went = &dup;
+                ++goneCount;
+            }
+        }
+        if (named)
+            return *named;
+        if (goneCount == 1 && at->second.came == 1)
+            return *went;
+        return std::nullopt;
+    };
     std::vector<decltype(onDisk.constBegin())> copies;
     for (auto it = onDisk.constBegin(); it != onDisk.constEnd(); ++it) {
         const QString& key = it.key();
@@ -2619,13 +2674,16 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
 
         // A copy of a shared file: judged once every known file has joined, as its
         // original may come later in this loop (first scan after a restart)
-        if (const auto dup = m_duplicates.constFind(key); dup != m_duplicates.constEnd()) {
-            if (dup->size == entry.size
-                && sameFileDate(dup->mtime, entry.mtime, isLocalTimeVolume(entry.directory))) {
-                copies.push_back(it);
-                continue;
-            }
-            m_duplicates.erase(dup);
+        if (isKnownCopy(key, entry)) {
+            copies.push_back(it);
+            continue;
+        }
+        m_duplicates.remove(key);
+        if (std::optional<DuplicateFile> moved = findMovedCopy(entry)) {
+            moved->path = entry.directory + u'/' + entry.filename;
+            m_duplicates.insert(key, *std::move(moved));
+            copies.push_back(it);
+            continue;
         }
 
         considerUnknown(key, entry);
@@ -2633,10 +2691,15 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     // Nothing new to learn from a copy while its original stays shared
     for (const auto& it : copies) {
         const auto dup = m_duplicates.constFind(it.key());
-        if (getFileByID(reinterpret_cast<const uint8*>(dup->fileHash.constData())))
+        const QByteArray fileHash = dup->fileHash;
+        if (getFileByID(reinterpret_cast<const uint8*>(fileHash.constData())))
             continue;
         m_duplicates.erase(dup);
-        considerUnknown(it.key(), *it);
+        // was: always hashed again, each time a folder with originals was unshared (#372)
+        if (takeOverRecord(fileHash, it.key(), *it))
+            ++joined;
+        else
+            considerUnknown(it.key(), *it);
     }
     for (const auto& [key, entry] : ed2kDue)
         considerUnknown(key, entry);
@@ -2672,7 +2735,17 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
             theApp.downloadQueue->addPartFilesToShare();
         m_keywords.purgeUnreferencedKeywords();
         m_hashFailures.removeIf([&](const auto& it) { return !present.contains(it.key()); });
-        m_duplicates.removeIf([&](const auto& it) { return !present.contains(it.key()); });
+        // One in a folder not shared now stays while its content is known: shared again
+        // it is not hashed again (#372)
+        QSet<QString> rootKeys;
+        for (const QString& dir : roots)
+            rootKeys.insert(pathKey(dir));
+        m_duplicates.removeIf([&](const auto& it) {
+            if (present.contains(it.key()))
+                return false;
+            return !m_knownFiles || rootKeys.contains(pathKey(QFileInfo(it->path).absolutePath()))
+                || !m_knownFiles->findKnownFileByID(reinterpret_cast<const uint8*>(it->fileHash.constData()));
+        });
     }
 
     if (m_watcher)
@@ -2713,6 +2786,27 @@ bool SharedFileList::joinKnownFile(KnownFile* file, const QString& key, const Di
     // check, the collection detection and addKeywords() — which is why a
     // re-scanned known file used to be invisible to Kad keyword publishing.
     return safeAddKFile(file);
+}
+
+bool SharedFileList::takeOverRecord(const QByteArray& fileHash, const QString& key, const DiskEntry& entry)
+{
+    KnownFile* file = m_knownFiles && fileHash.size() == 16
+        ? m_knownFiles->findKnownFileByID(reinterpret_cast<const uint8*>(fileHash.constData())) : nullptr;
+    // ed3k-only or hashed before the boundary-part fix: still to be read for eD2K
+    if (!file || file->isPartFile() || file->isEd3kOnly()
+        || static_cast<uint64>(file->fileSize()) != entry.size
+        || !file->fileIdentifier().hasExpectedMD4HashCount())
+        return false;
+
+    // Shared again the original is the copy; the record has one name only
+    if (const QString oldPath = file->filePath(); !oldPath.isEmpty() && pathKey(oldPath) != key)
+        m_duplicates.insert(pathKey(oldPath), {oldPath, entry.size, file->utcFileDate(), fileHash});
+
+    if (file->fileName() != entry.filename)
+        file->setFileName(entry.filename);
+    file->setSharedDirectory(entry.sharedDirectory);
+    m_knownFiles->markDirty();
+    return joinKnownFile(file, key, entry);
 }
 
 void SharedFileList::joinKnownEarly(const DirListings& listings)

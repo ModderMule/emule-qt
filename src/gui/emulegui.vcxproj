@@ -183,6 +183,7 @@
     <ClCompile Include="dialogs\BugReportDialog.cpp" />
     <ClCompile Include="dialogs\RememberedSizeDialog.cpp" />
     <ClCompile Include="dialogs\FitDialog.cpp" />
+    <ClCompile Include="dialogs\PortTestDialog.cpp" />
     <ClCompile Include="app\AutoStart.cpp" />
     <ClCompile Include="dialogs\ClientDetailDialog.cpp" />
     <ClCompile Include="dialogs\UsenetArchiveEntryDialog.cpp" />
@@ -451,6 +452,7 @@
     <ClInclude Include="utils\TrayIconWin.h" />
     <ClInclude Include="dialogs\ConnectionPresets.h" />
     <ClInclude Include="dialogs\PortChangeNotice.h" />
+    <ClInclude Include="dialogs\PrefSaveNotice.h" />
     <ClInclude Include="dialogs\RenameFileDialog.h" />
     <ClInclude Include="dialogs\PortMapStatusText.h" />
     <ClInclude Include="utils\DialogSizing.h" />
@@ -555,6 +557,7 @@
     <QtMoc Include="dialogs\Ed3kHosterUploadPage.h" />
     <QtMoc Include="dialogs\RememberedSizeDialog.h" />
     <QtMoc Include="dialogs\FitDialog.h" />
+    <QtMoc Include="dialogs\PortTestDialog.h" />
     <QtMoc Include="dialogs\CategoryDialog.h" />
     <QtMoc Include="dialogs\AddSourceDialog.h" />
     <QtMoc Include="dialogs\ArchivePreviewPage.h" />

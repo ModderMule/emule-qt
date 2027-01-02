@@ -79,6 +79,23 @@ public:
     [[nodiscard]] static QString getTypeName(SearchType type);
 
     void addFileID(const UInt128& id);
+
+    /// PUBLISH_KEY_REQ limits: MFC's 50 files a packet and 150 a keyword. Three packets stay
+    /// inside the receivers' 3-4/min per sender.
+    static constexpr size_t kMaxFilesPerKeyPacket = 50;
+    static constexpr size_t kMaxFilesPerKeyStore = 150;
+    static constexpr size_t kMaxKeyPackets = 3;
+    /// Wire size of a publish that fits one datagram at MTU 1280 (1252 bytes of UDP
+    /// payload), less the 16-byte obfuscation header.
+    static constexpr size_t kKeyPacketWireBudget = 1236;
+    /// Files per PUBLISH_KEY_REQ for these serialized entries (#389): the fewest even packets,
+    /// up to @p maxPackets, that each fit kKeyPacketWireBudget once packed. If none do, 50
+    /// files a packet as MFC: smaller ones would be fragmented as well.
+    [[nodiscard]] static std::vector<size_t> splitKeywordEntries(
+        const UInt128& target, const std::vector<QByteArray>& entries, size_t maxPackets);
+    /// Body of one PUBLISH_KEY_REQ: target, count, entries [first, first + count)
+    [[nodiscard]] static QByteArray keywordPublishBody(
+        const UInt128& target, const std::vector<QByteArray>& entries, size_t first, size_t count);
     static void preparePacketForTags(SafeMemFile& io, KnownFile* file, uint8 targetKadVersion);
 
     /// Everything the KADEMLIA2_PUBLISH_SOURCE_REQ tag set depends on, passed
@@ -271,6 +288,8 @@ private:
     time_t m_created = 0;
     SearchType m_type = SearchType::Node;
     uint32 m_answers = 0;
+    uint32 m_keyStoreContacts = 0;  // contacts sent a keyword publish...
+    uint32 m_keyStorePackets = 0;   // ...and the packets that took, each answered
     // Size probe: range bounds (exclusive), votes per size, sources already counted
     uint64 m_sizeProbeLow = 0;
     uint64 m_sizeProbeHigh = 0;

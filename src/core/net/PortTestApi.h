@@ -29,7 +29,13 @@
 #include <QUrl>
 #include <QtGlobal>
 
+#include <vector>
+
 class QHostAddress;
+
+namespace eMule {
+struct PortMapping;
+}
 
 namespace eMule::BindAddress {
 struct Resolution;
@@ -102,6 +108,11 @@ inline constexpr QLatin1StringView kReasonNoTarget{"no_target"};
 
 /// @p listeners without loopback and link-local ones, unless there are no others.
 [[nodiscard]] QCborArray shownListeners(const QCborArray& listeners);
+
+/// The result's `mapped`: [{port, internalPort, tcp, family: 4|6, method}], the router ports
+/// PCP, NAT-PMP or UPnP opened for @p network. Says nothing about reachability.
+/// @p ed3kOnEd2kPort: ed3k shares the eD2K UDP port and so its mapping.
+[[nodiscard]] QCborArray mappedPorts(const std::vector<PortMapping>& mappings, Network network, bool ed3kOnEd2kPort);
 
 /// `porttest/source` (plugin >= 1.9.0): the addresses the server dials from, so the core lets
 /// them past its IP filter for the test (#266).

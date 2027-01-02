@@ -50,6 +50,7 @@ public:
     QList<Ask> asks;
     bool ready = true;
     bool solves = true;
+    QList<eMule::ed3k::ResolverLink> containerLinks;   ///< empty: cannot be read
 
     bool available() const override { return ready; }
     QString unavailableReason() const override { return {}; }
@@ -57,7 +58,15 @@ public:
     TaskId match(const QString&) override { return failed(); }
     TaskId check(const QString&, const std::optional<eMule::ed3k::ResolverAccount>&) override { return failed(); }
     TaskId expand(const QString&) override { return failed(); }
-    TaskId openContainer(const QString&) override { return failed(); }
+    TaskId openContainer(const QString&) override
+    {
+        if (containerLinks.isEmpty())
+            return failed();
+        Ev e;
+        e.kind = Ev::Kind::Links;
+        e.links = containerLinks;
+        return later(e);
+    }
     TaskId open(const QString&, const std::optional<eMule::ed3k::ResolverAccount>&, const QString&, std::uint64_t) override
     {
         return failed();
@@ -126,6 +135,8 @@ private slots:
     void declinedRecordsAreEditedOverIpc();
     /// SolveCaptcha (1271): a dummy captcha to the solvers, answered once they are done
     void solveCaptchaGoesToTheSolvers();
+    /// OpenHosterContainer (1109) with `add`: the core adds the links, no GUI is asked
+    void containerLinksAreAddedByTheCore();
 
 private:
     static Ed3kSettings loopback(const QString& dir);
@@ -648,6 +659,70 @@ bool tst_Ed3kBridge::connectPair(Ed3kSession& a, Ed3kSession& b)
     while (a.contactCount() == 0 && !deadline.hasExpired())
         QTest::qWait(50);
     return a.contactCount() > 0;
+}
+
+void tst_Ed3kBridge::containerLinksAreAddedByTheCore()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const bool wasOn = thePrefs.ed3kEnabled();
+    const Ed3kHosterPrefs wasHoster = thePrefs.ed3kHoster();
+    const auto restore = qScopeGuard([&] {
+        Ed3kHosterBridge::setHoster(nullptr, nullptr, nullptr);
+        thePrefs.setEd3kHoster(wasHoster);
+        thePrefs.setEd3kEnabled(wasOn);
+    });
+    thePrefs.setEd3kEnabled(true);
+    Ed3kHosterPrefs h = wasHoster;
+    h.enabled = true;
+    thePrefs.setEd3kHoster(h);
+
+    Ed3kSession s;
+    eMule::ed3k::Ed3kHosterJoin hoster(s, tmp.path());
+    CaptchaResolver resolver;
+    hoster.setResolver(&resolver);
+    hoster.setConfig(h, tmp.path(), tmp.path());
+    Ed3kHosterBridge::setHoster(&hoster, &resolver, nullptr);
+    int asked = 0;   // PushHosterLinks: a GUI would ask
+    Ed3kHosterBridge::connectPushes(hoster, [&asked](const IpcMessage& m) { asked += m.type() == IpcMsgType::PushHosterLinks; });
+
+    const auto open = [](bool add, std::optional<IpcMessage>& answer) {
+        IpcMessage msg(IpcMsgType::OpenHosterContainer, 7);
+        msg.append(QStringLiteral("links.dlc"));
+        msg.append(QCborValue(QByteArray("x")));
+        msg.append(false);
+        if (add)
+            msg.append(true);
+        QVERIFY(Ed3kBridge::handleRequest(msg, [&answer](const IpcMessage& r) { answer = r; }));
+    };
+    resolver.containerLinks = {{.url = QStringLiteral("https://fake.example/f/1"), .name = QStringLiteral("a.bin"), .package = QStringLiteral("P")},
+                               {.url = QStringLiteral("https://fake.example/f/2"), .name = QStringLiteral("b.bin"), .package = QStringLiteral("P")}};
+
+    std::optional<IpcMessage> answer;
+    open(true, answer);
+    QVERIFY(!answer);   // once it was read
+    QTRY_VERIFY(answer.has_value());
+    QVERIFY(answer->fieldBool(0));
+    QCOMPARE(answer->seqId(), 7);
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("added")).toInteger(), 2);
+    QCOMPARE(hoster.items().size(), 2);
+    QCOMPARE(asked, 0);
+
+    // without it a GUI asks, as before
+    answer.reset();
+    open(false, answer);
+    QVERIFY(answer && answer->field(1).toMap().contains(QStringLiteral("token")));
+    QTRY_COMPARE(asked, 1);
+    QCOMPARE(hoster.items().size(), 2);
+
+    // not readable: the code comes back
+    resolver.containerLinks.clear();
+    answer.reset();
+    open(true, answer);
+    QTRY_VERIFY(answer.has_value());
+    QVERIFY(!answer->fieldBool(0));
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("error")).toString(), QStringLiteral("failed"));
+    QCOMPARE(asked, 1);
 }
 
 void tst_Ed3kBridge::solveCaptchaGoesToTheSolvers()

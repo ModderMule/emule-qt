@@ -246,7 +246,7 @@ With Kad logging on, `emulecored_Kad.log` shows the buddy's state:
 | `Kad: buddy candidate … released — buddy already set` | a second candidate connected too |
 | `Kad: no buddy candidate left` | every dialled candidate failed |
 | `Kad: buddy link … closed (reason) after N s` | socket closed; the reason tells who closed it |
-| `Kad: BUDDYPING → ip`, `Kad: BUDDYPONG from ip` | the 10-minute keep-alive |
+| `Kad: BUDDYPING → ip`, `Kad: BUDDYPONG from ip` | the keep-alive, every 4 minutes (`kBuddyPingIntervalMs`) |
 | `Kad: serving buddy …`, `Kad: stop serving buddy … — reason` | an open node's served buddies |
 | `Kad: remembered buddy offer from …`, `Kad: asking N remembered buddies`, `Kad: forgetting buddy …` | `kadbuddies.dat` |
 | `Kad: loaded N remembered buddies, last session firewalled`, `Kad: firewalled last session — asking remembered buddies on connect` | ask on connect |
@@ -403,7 +403,7 @@ A served buddy is dropped when:
 | Combined relay budget | 64 KiB per minute for each slot in effect, filled or not | `ClientList::servedRelayBudget()`, `servedRelayBelowHalf()` |
 | Silent link (≥ 15 min, no ping, nothing relayed) | that IP is not served for 30 min | `ClientList::noteSilentServedBuddy()`, `kSilentBuddyCoolOffSecs` |
 
-Each served buddy holds one idle TCP connection, kept open by its ping every 10 minutes, and
+Each served buddy holds one idle TCP connection, kept open by its ping (every 4 minutes from eMule Qt, 10 from others), and
 counts against the connection limit. That is why the limit in effect is at most a tenth of
 `maxConnections`: at the default of 500 connections the cap is 50 and never binds; at 100
 connections at most 10 nodes are served. Lowering `maxConnections` (the scheduler can do

@@ -10,6 +10,10 @@
 #include "prefs/Preferences.h"
 #include "app/AppContext.h"
 #include "TestHelpers.h"
+#include "TestFixtures.h"
+#include "client/UpDownClient.h"
+#include "files/PartFile.h"
+#include "transfer/DownloadQueue.h"
 #include "portmap/PortMapBackend.h"
 #include "portmap/PortMapper.h"
 #include "kademlia/KadPrefs.h"
@@ -167,6 +171,7 @@ private slots:
     void race_lateProbeIsIgnoredOnceSomethingIsMapped();
 
     void status_portMismatchIsMappedAndAdvertised();
+    void mappedPort_peerOnOurLocalPortIsASource();
     void advertisedPort_ignoresAnUnreachableMapping();
     void advertisedPort_followsTheBoundPortNotThePreference();
     void status_cgnatExternalAddressIsDegraded();
@@ -545,6 +550,55 @@ void tst_PortMapper::status_portMismatchIsMappedAndAdvertised()
     theApp.portMapper = nullptr;
     QCOMPARE(theApp.advertisedTcpPort(), uint16(4662));
     QCOMPARE(theApp.advertisedUdpPort(), uint16(4672));
+}
+
+// #383: mapped to 5662, another client behind our public IP may have 4662 there.
+void tst_PortMapper::mappedPort_peerOnOurLocalPortIsASource()
+{
+    PortMapper mapper;
+    auto backend = std::make_unique<FakeBackend>(PortMapMethod::Pcp);
+    backend->setPortOffset(1000);
+    backend->setExternalAddress(Address::fromString(QString::fromLatin1(kPublicIp)));
+    mapper.addBackendForTest(std::move(backend));
+    mapper.setDesiredMappings(defaultDesired());
+    mapper.start();
+    settle(mapper);
+
+    eMule::testing::KadFixture kad{eMule::testing::KadMode::Connected};
+    const Address ourIP = Address::fromString(QStringLiteral("77.66.55.40"));
+    kad.kadPrefs().setIPAddress(ourIP.toUint32());
+    const uint16 oldTcp = thePrefs.port();
+    thePrefs.setPort(4662);
+    theApp.portMapper = &mapper;
+    const auto restore = qScopeGuard([oldTcp] {
+        theApp.portMapper = nullptr;
+        thePrefs.setPort(oldTcp);
+    });
+    QCOMPARE(theApp.advertisedTcpPort(), uint16(5662));
+
+    DownloadQueue queue;
+    auto* file = new PartFile;
+    uint8 fileHash[16];
+    std::memset(fileHash, 0x33, sizeof(fileHash));
+    file->setFileHash(fileHash);
+    queue.addDownload(file);
+
+    uint8 otherHash[16];
+    std::memset(otherHash, 0x5F, sizeof(otherHash));
+    const auto accepted = [&](uint16 port, bool withHash) {
+        auto source = std::make_unique<UpDownClient>(port, ourIP.toUint32(), 0, 0, file, false);
+        if (withHash)
+            source->setUserHash(otherHash);
+        if (queue.checkAndAddSource(file, source.get()) != source.get())
+            return false;
+        source.release();   // the file has it now
+        return true;
+    };
+    QVERIFY(!accepted(5662, true));    // our public endpoint
+    QVERIFY(!accepted(4662, false));   // could be an old record of us
+    QVERIFY(accepted(4662, true));     // someone else's hash
+
+    queue.deleteAll();
 }
 
 // A mapping on an address nobody can reach must not change what we advertise.

@@ -8,6 +8,7 @@
 #include "utils/DateTimeFormat.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QHeaderView>
 #include <QMainWindow>
@@ -45,6 +46,9 @@ private slots:
     void mainWindowPosition_staysReachable();
     void mainWindowPosition_sameScreensUnchanged();
     void mainWindowPosition_offScreenRoundTrip();
+    void mainWindowPosition_x11WindowManager_data();
+    void mainWindowPosition_x11WindowManager();
+    void mainWindowPosition_x11MinimizedStartKeepsSaved();
     void dialogSizes_roundTripAndClear();
     void dialogSizes_legacyOptionsKeysImported();
     void dialogFolders_perDialog();
@@ -52,6 +56,9 @@ private slots:
     void serverHorzSplitter_roundTrip();
     void lowIdHintDisabled_reachesDiskWithoutExplicitSave();
     void lowIdHintDisabled_survivesStaleSecondWindow();
+    void notePorts_bringsLowIdHintBack();
+    void notePorts_whatIsNoChange();
+    void notePorts_undoneTickStaysUndone();
 
 private:
     QTemporaryDir m_legacyDir;   ///< stands in for ~/.config
@@ -411,6 +418,87 @@ void tst_UiState::mainWindowPosition_offScreenRoundTrip()
         QCOMPARE(reopenedAt({0, 0, 1, 1}).right(), avail.right());
 }
 
+// Needs a real window manager (X11): QT_QPA_PLATFORM=xcb, offscreen has none.
+// KWin, Xfwm4, Openbox; Mutter and Metacity refuse the position, so these fail there
+static void writeWindowState(const QString& dir, const QRect& saved)
+{
+    QStringList numbers;
+    for (int v : UiState::screenLayout())
+        numbers << QString::number(v);
+    QFile f(QDir(dir).filePath(QStringLiteral("uistate.yml")));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QStringLiteral("windowWidth: %1\nwindowHeight: %2\nwindowX: %3\nwindowY: %4\n"
+                           "windowScreens: [%5]\n")
+                .arg(saved.width()).arg(saved.height()).arg(saved.x()).arg(saved.y())
+                .arg(numbers.join(QStringLiteral(", "))).toUtf8());
+}
+
+void tst_UiState::mainWindowPosition_x11WindowManager_data()
+{
+    QTest::addColumn<QPoint>("pos");
+    const QRect a = QGuiApplication::primaryScreen()->availableGeometry();
+    QTest::newRow("inside") << a.topLeft() + QPoint(60, 90);
+    QTest::newRow("right") << QPoint(a.right() - 200, a.top() + 90);
+    QTest::newRow("left") << QPoint(a.left() - 300, a.top() + 90);
+    QTest::newRow("bottom") << QPoint(a.left() + 60, a.bottom() - 100);
+    QTest::newRow("top") << QPoint(a.left() + 60, a.top() - 100);
+}
+
+void tst_UiState::mainWindowPosition_x11WindowManager()
+{
+    if (QGuiApplication::platformName() != QLatin1String("xcb"))
+        QSKIP("X11 only");
+    QFETCH(QPoint, pos);
+    const QRect saved(pos, QSize(420, 310));
+    QTemporaryDir cfg;
+    writeWindowState(cfg.path(), saved);
+    // Several starts: it must not creep either
+    for (int start = 0; start < 3; ++start) {
+        UiState s;
+        s.load(cfg.path());
+        QMainWindow w;
+        s.bindMainWindow(&w);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QTest::qWait(1000);   // past the settling, so the capture below is a real one
+        QCOMPARE(w.geometry(), saved);
+        s.captureMainWindow(&w);
+        s.save();
+        BackgroundFileWriter::instance().flush();
+    }
+}
+
+void tst_UiState::mainWindowPosition_x11MinimizedStartKeepsSaved()
+{
+    if (QGuiApplication::platformName() != QLatin1String("xcb"))
+        QSKIP("X11 only");
+    const QRect a = QGuiApplication::primaryScreen()->availableGeometry();
+    const QRect saved(QPoint(a.right() - 200, a.top() + 90), QSize(420, 310));
+    QTemporaryDir cfg;
+    writeWindowState(cfg.path(), saved);
+    {   // quit without ever opening it
+        UiState s;
+        s.load(cfg.path());
+        QMainWindow w;
+        s.bindMainWindow(&w);
+        w.showMinimized();
+        QTest::qWait(400);
+        s.captureMainWindow(&w);
+        s.save();
+        BackgroundFileWriter::instance().flush();
+    }
+    UiState s;
+    s.load(cfg.path());
+    QMainWindow w;
+    s.bindMainWindow(&w);
+    w.showMinimized();
+    QTest::qWait(400);
+    w.showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTest::qWait(400);
+    QCOMPARE(w.geometry(), saved);
+}
+
 // #107: every resizable dialog reopens at the size it was left at
 void tst_UiState::dialogSizes_roundTripAndClear()
 {
@@ -635,6 +723,99 @@ void tst_UiState::lowIdHintDisabled_survivesStaleSecondWindow()
     UiState r;
     r.load(cfg.path());
     QVERIFY(r.lowIdHintDisabled());
+}
+
+// Open ports changed: the dismissed hint comes back, once
+void tst_UiState::notePorts_bringsLowIdHintBack()
+{
+    using enum UiState::PortNetwork;
+    QTemporaryDir cfg;
+    UiState s;
+    s.load(cfg.path());
+    s.setLowIdHintDisabled(true);
+
+    // never open: the user knows, no reminder
+    QVERIFY(!s.notePorts(Ed2k, {}, 5662, 5672, false));
+    QVERIFY(!s.notePorts(Ed2k, {}, 5700, 5672, false));
+    QVERIFY(s.lowIdHintDisabled());
+    QVERIFY(!s.portsNeedOpening(Ed2k));
+
+    QVERIFY(!s.notePorts(Ed2k, {}, 5700, 5672, true));
+    QVERIFY(!s.notePorts(Ed2k, {}, 5700, 5672, false));   // open once is enough
+    QVERIFY(s.notePorts(Ed2k, {}, 5701, 5672, false));
+    QVERIFY(!s.lowIdHintDisabled());
+    QVERIFY(s.portsNeedOpening(Ed2k));
+    QVERIFY(!s.portsNeedOpening(Ed3k));
+
+    // dismissed again; the new port was never open
+    s.setLowIdHintDisabled(true);
+    QVERIFY(!s.notePorts(Ed2k, {}, 5702, 5672, false));
+    QVERIFY(s.lowIdHintDisabled());
+    QVERIFY(!s.notePorts(Ed2k, {}, 5702, 5672, true));
+    QVERIFY(!s.portsNeedOpening(Ed2k));
+
+    // UDP alone, and ed3k's port
+    QVERIFY(s.notePorts(Ed2k, {}, 5702, 5673, false));
+    s.setLowIdHintDisabled(true);
+    QVERIFY(!s.notePorts(Ed3k, {}, 0, 5680, true));
+    QVERIFY(s.notePorts(Ed3k, {}, 0, 5681, false));
+    QVERIFY(!s.lowIdHintDisabled());
+    QVERIFY(s.portsNeedOpening(Ed3k));
+}
+
+void tst_UiState::notePorts_whatIsNoChange()
+{
+    using enum UiState::PortNetwork;
+    QTemporaryDir cfg;
+    UiState s;
+    s.load(cfg.path());
+    s.setLowIdHintDisabled(true);
+    QVERIFY(!s.notePorts(Ed2k, {}, 5662, 5672, true));
+    QVERIFY(!s.notePorts(Ed2k, {}, 0, 0, false));        // closed
+    QVERIFY(!s.notePorts(Ed2k, {}, 5662, 0, false));     // UDP not bound yet
+    QVERIFY(!s.notePorts(Ed2k, {}, 5662, 5672, false));
+    // another core has other ports
+    QVERIFY(!s.notePorts(Ed2k, QStringLiteral("10.0.0.2"), 4662, 4672, false));
+    QVERIFY(s.lowIdHintDisabled());
+}
+
+// The writer keeps another window's tick (#146), but not the one just undone
+void tst_UiState::notePorts_undoneTickStaysUndone()
+{
+    using enum UiState::PortNetwork;
+    QTemporaryDir cfg;
+    {
+        UiState s;
+        s.load(cfg.path());
+        s.setLowIdHintDisabled(true);
+        s.notePorts(Ed2k, {}, 5662, 5672, true);
+        s.save();
+        BackgroundFileWriter::instance().flush();
+    }
+    {
+        UiState s;   // the change is seen after a restart too
+        s.load(cfg.path());
+        QVERIFY(s.lowIdHintDisabled());
+        QVERIFY(s.notePorts(Ed2k, {}, 5663, 5672, false));
+        s.save();
+        BackgroundFileWriter::instance().flush();
+        s.save();
+        BackgroundFileWriter::instance().flush();
+        QVERIFY(!s.lowIdHintDisabled());
+    }
+    UiState stale;
+    stale.load(cfg.path());
+    QVERIFY(!stale.lowIdHintDisabled());
+    QVERIFY(stale.portsNeedOpening(Ed2k));
+    {
+        UiState ticked;
+        ticked.load(cfg.path());
+        ticked.setLowIdHintDisabled(true);
+    }
+    BackgroundFileWriter::instance().flush();
+    stale.save();   // a tick after the reset is kept as before
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(stale.lowIdHintDisabled());
 }
 
 // The My Info column of the Server window keeps its dragged width over a restart.

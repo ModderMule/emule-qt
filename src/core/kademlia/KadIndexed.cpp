@@ -214,9 +214,28 @@ bool Indexed::addKeywordLocked(const UInt128& keyID, const UInt128& sourceID,
     return true;
 }
 
+namespace {
+
+/// Types 1 and 4 are dialled at their TCP port. The others are firewalled and only name it.
+/// A record without a type counts as direct, the stricter rule.
+bool isDirectSource(const Entry& e)
+{
+    const uint64 type = e.getIntTagValue(QByteArray(1, static_cast<char>(FT_SOURCETYPE)));
+    return type == 0 || type == 1 || type == 4;
+}
+
+} // namespace
+
 const Indexed::SourcePolicy Indexed::kSourcePolicy{
-    // MFC Indexed.cpp:485-489 — one IP:port pair owns one slot, no matter how
-    // many sourceIDs it invents.
+    // One direct IP:port owns one slot, no matter how many sourceIDs it invents; the same
+    // sourceID on the same IP is a publisher that moved ports.
+    [](const Entry& stored, const Entry& incoming) {
+        return stored.m_address == incoming.m_address
+               && (stored.m_sourceID == incoming.m_sourceID
+                   || (stored.m_tcpPort == incoming.m_tcpPort
+                       && isDirectSource(stored) && isDirectSource(incoming)));
+    },
+    // Not MFC, which takes these for one publisher (Indexed.cpp:485-489)
     [](const Entry& stored, const Entry& incoming) {
         return stored.m_address == incoming.m_address
                && (stored.m_tcpPort == incoming.m_tcpPort
@@ -236,6 +255,7 @@ const Indexed::SourcePolicy Indexed::kNotePolicy{
         return stored.m_address == incoming.m_address
                || stored.m_sourceID == incoming.m_sourceID;
     },
+    nullptr,
     // MFC Indexed.cpp:524-526 — notes carry no ports or lifetime requirement.
     [](const Entry& e) { return !e.m_address.isNull() && e.getTagCount() != 0; },
 };
@@ -604,13 +624,42 @@ bool Indexed::addSourceEntry(SrcHashMap& index, uint32& counter, uint32 perFileM
 
     // Does an existing bucket already belong to this publisher? If so it just
     // replaces its own entry — this is what stops sourceID rotation from
-    // consuming extra slots.
-    for (auto* source : srcHash->sourceList) {
+    // consuming extra slots. With enough lookalikes the one refreshed longest ago goes.
+    Source* slot = nullptr;
+    Source* oldestLookalike = nullptr;
+    size_t lookalikes = 0;
+    for (auto sIt = srcHash->sourceList.begin(); sIt != srcHash->sourceList.end(); ) {
+        Source* source = *sIt++;
         if (source->entryList.empty())
             continue;
-        if (!policy.isSamePublisher(*source->entryList.front(), *entry))
+        const Entry& stored = *source->entryList.front();
+        if (policy.isSamePublisher(stored, *entry)) {
+            if (slot) {
+                // A publisher moved onto another record's endpoint: one record per endpoint
+                for (auto* e : source->entryList) {
+                    delete e;
+                    --counter;
+                }
+                delete source;
+                sIt = srcHash->sourceList.erase(std::prev(sIt));
+                continue;
+            }
+            slot = source;
+            if (!policy.isLookalike)
+                break;   // notes: the first match only, as MFC
+        }
+        if (slot)
             continue;
+        if (policy.isLookalike && policy.isLookalike(stored, *entry)) {
+            ++lookalikes;
+            if (!oldestLookalike || stored.m_lifetime <= oldestLookalike->entryList.front()->m_lifetime)
+                oldestLookalike = source;
+        }
+    }
+    if (!slot && lookalikes >= kMaxLookalikes)
+        slot = oldestLookalike;
 
+    if (Source* source = slot) {
         for (auto* e : source->entryList) {
             delete e;
             --counter;
@@ -619,7 +668,7 @@ bool Indexed::addSourceEntry(SrcHashMap& index, uint32& counter, uint32 perFileM
         source->sourceID = sourceID;
         source->entryList.push_back(entry);
         ++counter;
-        outLoad = static_cast<uint8>((bucketCount * 100) / perFileMax);
+        outLoad = static_cast<uint8>((srcHash->sourceList.size() * 100) / perFileMax);
         return true;
     }
 

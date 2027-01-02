@@ -26,6 +26,7 @@
 #include "files/SharedFileList.h"
 #include "net/natt/NatRendezvous.h"
 #include "prefs/Preferences.h"
+#include "net/Packet.h"
 #include "transfer/DownloadQueue.h"
 #include "protocol/Tag.h"
 #include "utils/OtherFunctions.h"
@@ -258,6 +259,48 @@ void Search::preparePacketForTags(SafeMemFile& packet, KnownFile* file, uint8 ta
                             static_cast<qsizetype>(AICHHash::getHashSize()));
         io::writeKadTagBsob(packet, QByteArrayLiteral(TAG_KADAICHHASHPUB), hashData);
     }
+}
+
+QByteArray Search::keywordPublishBody(const UInt128& target, const std::vector<QByteArray>& entries,
+                                      size_t first, size_t count)
+{
+    SafeMemFile packet;
+    io::writeUInt128(packet, target);
+    packet.writeUInt16(static_cast<uint16>(count));
+    for (size_t i = first; i < first + count; ++i)
+        packet.write(entries[i].constData(), entries[i].size());
+    return packet.buffer();
+}
+
+std::vector<size_t> Search::splitKeywordEntries(const UInt128& target,
+                                                const std::vector<QByteArray>& entries,
+                                                size_t maxPackets)
+{
+    const size_t files = entries.size();
+    const size_t fewest = (files + kMaxFilesPerKeyPacket - 1) / kMaxFilesPerKeyPacket;
+    std::vector<size_t> split;
+
+    for (size_t packets = fewest; packets > 0 && packets <= std::min(maxPackets, files); ++packets) {
+        split.clear();
+        size_t first = 0;
+        bool fits = true;
+        for (size_t p = 0; p < packets && fits; ++p) {
+            const size_t count = files / packets + (p < files % packets ? 1 : 0);
+            const auto wire = KademliaUDPListener::buildWirePacket(
+                static_cast<char>(KADEMLIA2_PUBLISH_KEY_REQ)
+                + keywordPublishBody(target, entries, first, count));
+            fits = wire && wire->size + 2 <= kKeyPacketWireBudget;   // + protocol, opcode
+            split.push_back(count);
+            first += count;
+        }
+        if (fits)
+            return split;
+    }
+
+    split.clear();
+    for (size_t left = files; left > 0; left -= split.back())
+        split.push_back(std::min(left, kMaxFilesPerKeyPacket));
+    return split;
 }
 
 void Search::fillSourceReachability(SourcePublishParams& sp)
@@ -528,7 +571,9 @@ uint32 Search::getAnswers() const
 {
     if (m_fileIDs.empty())
         return m_answers;
-    // MFC Search.cpp:1441-1447: one packet per 50 files, so average per node.
+    // MFC Search.cpp:1441-1447: every packet is answered, so average per node.
+    if (m_keyStorePackets > 0)
+        return static_cast<uint32>(uint64{m_answers} * m_keyStoreContacts / m_keyStorePackets);
     return m_answers / static_cast<uint32>((m_fileIDs.size() + 49) / 50);
 }
 
@@ -1623,9 +1668,11 @@ std::pair<uint8, uint32> Search::actionRequest() const
     case SearchType::StoreNotes: return {KADEMLIA2_PUBLISH_NOTES_REQ, 1};
     case SearchType::FindBuddy: return {KADEMLIA_FINDBUDDY_REQ, 1};
     case SearchType::StoreKeyword: {
-        // One packet per 50 files, up to 150 (storePacket); files gone since only lower it
-        const auto files = static_cast<uint32>(std::min<size_t>(m_fileIDs.size(), 150));
-        return {KADEMLIA2_PUBLISH_KEY_REQ, std::max<uint32>(1, (files + 49) / 50)};
+        // The fewest packets storePacket() may use; it takes more only if the budget has them
+        const size_t files = std::min(m_fileIDs.size(), kMaxFilesPerKeyStore);
+        return {KADEMLIA2_PUBLISH_KEY_REQ,
+                static_cast<uint32>(std::max<size_t>(1, (files + kMaxFilesPerKeyPacket - 1)
+                                                            / kMaxFilesPerKeyPacket))};
     }
     // CALLBACK_REQ has the relay budget (ClientList::allowRelayRequest)
     default:                    return {0, 0};
@@ -1752,46 +1799,46 @@ void Search::storePacket(bool flushRemaining)
             break;
         }
         case SearchType::StoreKeyword: {
-            // Collect files that are still shared
-            std::vector<std::pair<UInt128, KnownFile*>> validFiles;
+            // Files that are still shared
+            std::vector<QByteArray> entries;
             for (const auto& fileID : m_fileIDs) {
+                if (entries.size() >= kMaxFilesPerKeyStore)
+                    break;
                 uint8 hash[16];
                 fileID.toByteArray(hash);
                 auto* file = theApp.sharedFileList
                     ? theApp.sharedFileList->getFileByID(hash) : nullptr;
-                if (file)
-                    validFiles.emplace_back(fileID, file);
+                if (!file)
+                    continue;
+                SafeMemFile entry;
+                io::writeUInt128(entry, fileID);
+                preparePacketForTags(entry, file, KADEMLIA_VERSION);
+                entries.push_back(entry.buffer());
             }
 
-            // MFC batches up to 50 files per PUBLISH_KEY_REQ packet
-            constexpr size_t kMaxFilesPerPacket = 50;
-            size_t totalFiles = std::min(validFiles.size(), size_t{150});
+            // More packets than the fewest only if the contact's flood budget has room
+            size_t maxPackets = kMaxKeyPackets;
+            while (maxPackets > actionPackets
+                   && !udpListener->outboundAllowed(contact->address().toUint32(), actionOpcode,
+                                                    guardPriority(), static_cast<uint32>(maxPackets)))
+                --maxPackets;
 
-            for (size_t i = 0; i < totalFiles; ) {
+            const UInt128 pubKeyClientID = contact->getClientID();
+            size_t first = 0;
+            for (const size_t count : splitKeywordEntries(m_target, entries, maxPackets)) {
                 SafeMemFile packet;
-                io::writeUInt128(packet, m_target);
-                auto countPos = packet.position();
-                packet.writeUInt16(0); // placeholder
-
-                uint16 packetFileCount = 0;
-                for (; packetFileCount < kMaxFilesPerPacket && i < totalFiles; ++i) {
-                    io::writeUInt128(packet, validFiles[i].first);
-                    preparePacketForTags(packet, validFiles[i].second, KADEMLIA_VERSION);
-                    ++packetFileCount;
-                }
-
-                // Fix up file count
-                auto endPos = packet.position();
-                packet.seek(countPos, 0);
-                packet.writeUInt16(packetFileCount);
-                packet.seek(endPos, 0);
+                const QByteArray body = keywordPublishBody(m_target, entries, first, count);
+                packet.write(body.constData(), body.size());
+                first += count;
 
                 ++m_logActions;
-                UInt128 pubKeyClientID = contact->getClientID();
+                ++m_keyStorePackets;
                 udpListener->sendPacket(packet, KADEMLIA2_PUBLISH_KEY_REQ,
                                         contact->address().toUint32(), contact->getUDPPort(),
                                         contact->getUDPKey(), &pubKeyClientID);
             }
+            if (first > 0)
+                ++m_keyStoreContacts;
             sent = true;
             break;
         }
