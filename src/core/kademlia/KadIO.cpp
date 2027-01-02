@@ -4,6 +4,7 @@
 
 #include "kademlia/KadIO.h"
 #include "kademlia/KadLog.h"
+#include "utils/StringUtils.h"
 
 #include <QtEndian>
 
@@ -68,14 +69,18 @@ void writeFloat(FileDataIO& f, float val)
 // UTF-8 strings
 // ---------------------------------------------------------------------------
 
-QString readStringUTF8(FileDataIO& f, bool /*optACP*/)
+QString readStringUTF8(FileDataIO& f, bool optACP)
 {
     uint16 len = f.readUInt16();
     if (len == 0)
         return {};
+    const qint64 pos = f.position();
+    const qint64 total = f.length();
+    if (total < pos || static_cast<qint64>(len) > total - pos)
+        throw FileException("Kad string length exceeds remaining data");
     QByteArray raw(len, Qt::Uninitialized);
     f.read(raw.data(), len);
-    return QString::fromUtf8(raw);
+    return decodeWireString(raw, true, optACP);
 }
 
 void writeStringUTF8(FileDataIO& f, const QString& str)

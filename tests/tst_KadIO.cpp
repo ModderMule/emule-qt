@@ -30,6 +30,7 @@ private slots:
     void readWriteKadTag_bsobRoundTrip();
     void readWriteKadTagList_roundTrip();
     void readWriteBsob_roundTrip();
+    void readStringUTF8_bomMojibakeAndLegacyFallback();
 };
 
 void tst_KadIO::readWriteUInt128_roundTrip()
@@ -209,6 +210,51 @@ void tst_KadIO::fileSizeTagValue_acceptsIntAndBsob8()
 
     QCOMPARE(io::fileSizeTagValue(Tag::makeBsob(uint8{FT_FILESIZE}, le.left(7))), uint64{0});
     QCOMPARE(io::fileSizeTagValue(Tag(uint8{FT_FILESIZE}, QStringLiteral("x"))), uint64{0});
+}
+
+void tst_KadIO::readStringUTF8_bomMojibakeAndLegacyFallback()
+{
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+
+    // BOM + UTF-8: BOM must be stripped cleanly
+    {
+        const QByteArray payload = QByteArrayLiteral("\xEF\xBB\xBF") + cleanJp.toUtf8();
+        SafeMemFile f;
+        f.writeUInt16(static_cast<uint16>(payload.size()));
+        f.write(payload.constData(), payload.size());
+        f.seek(0, SEEK_SET);
+        QCOMPARE(io::readStringUTF8(f, true), cleanJp);
+    }
+
+    // Double-encoded UTF-8 (Latin-1 -> UTF-8) must be repaired
+    {
+        const QString mojibake = QString::fromLatin1(cleanJp.toUtf8());
+        SafeMemFile f;
+        io::writeStringUTF8(f, mojibake);
+        f.seek(0, SEEK_SET);
+        QCOMPARE(io::readStringUTF8(f, true), cleanJp);
+    }
+
+    // Invalid UTF-8 bytes fall back via optACP/CP1252 instead of U+FFFD
+    {
+        SafeMemFile f;
+        f.writeUInt16(2);
+        f.writeUInt8(0x80);
+        f.writeUInt8(0x97);
+        f.seek(0, SEEK_SET);
+        const QString decoded = io::readStringUTF8(f, false);
+        QCOMPARE(decoded, QStringLiteral("\u20AC\u2014"));
+    }
+
+    // Declared length exceeding remaining data must throw FileException
+    {
+        SafeMemFile f;
+        f.writeUInt16(10);
+        f.writeUInt8('a');
+        f.writeUInt8('b');
+        f.seek(0, SEEK_SET);
+        QVERIFY_THROWS_EXCEPTION(FileException, (void)io::readStringUTF8(f, true));
+    }
 }
 
 QTEST_GUILESS_MAIN(tst_KadIO)

@@ -140,6 +140,7 @@ private slots:
     void seenIndex_dropsWhatIsOldAndWhatIsOverTheCap();
     void seenIndex_switchedOffRecordsNothing();
     void seenIndex_leavesANewerFileAlone();
+    void seenIndex_repairsMojibakeNamesFromDisk();
     void seenMarker_isSetForAFileMetBeforeThisSearch();
     void processUDPSearchAnswer_ipv6OnlyFromAskedServer();
     void processUDPSearchAnswer_countsCatalogueServers();
@@ -176,6 +177,9 @@ private slots:
     void kadKeywordResult_ignoresRareOrCompetingAICHHashes();
     void restoredFile_takesNotesAndSpamMarkWithoutASearch();
     void rowCarriesItsDownloadSeed();
+    void addToList_repairsAndMergesMojibakeFileName();
+    void addToList_prefersCleanNameOverCorruptedOrLossyChild();
+    void clientSharedFiles_decodesUtf8EvenWithoutUnicodeFlag();
 };
 
 void tst_SearchList::construct()
@@ -2177,6 +2181,48 @@ void tst_SearchList::seenIndex_leavesANewerFileAlone()
     QSqlDatabase::removeDatabase(QStringLiteral("future"));
 }
 
+void tst_SearchList::seenIndex_repairsMojibakeNamesFromDisk()
+{
+    eMule::testing::TempDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("seenfiles.db"));
+    const auto fileHash = seenHash(9);
+    const qint64 now = QDateTime::currentSecsSinceEpoch() - 100;
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+    const QString mojibakeJp = QString::fromLatin1(cleanJp.toUtf8());
+
+    {
+        SeenFileIndex index;
+        QVERIFY(index.open(path));
+        index.note(fileHash.data(), cleanJp, 1000, now);
+        index.flush();
+        index.waitForWrites();
+    }
+
+    // Simulate an older version's raw mojibake row in seenfiles.db
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("mojibake-seed"));
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("INSERT INTO names (hash, name, last_seen, count) VALUES (?, ?, ?, ?)"));
+        q.addBindValue(QByteArray(reinterpret_cast<const char*>(fileHash.data()), 16));
+        q.addBindValue(mojibakeJp);
+        q.addBindValue(now);
+        q.addBindValue(1);
+        QVERIFY(q.exec());
+        q.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("mojibake-seed"));
+
+    SeenFileIndex reopened;
+    QVERIFY(reopened.open(path));
+    const SeenFileIndex::Info info = reopened.lookup(fileHash.data());
+    QVERIFY(info.known);
+    QCOMPARE(info.names, 1);
+    QCOMPARE(info.nameList, QStringList{cleanJp});
+}
+
 void tst_SearchList::seenMarker_isSetForAFileMetBeforeThisSearch()
 {
     eMule::testing::TempDir tmp;
@@ -3361,6 +3407,98 @@ void tst_SearchList::fakeVerdict_coversCatalogueRows()
     QCOMPARE(row.value(QStringLiteral("confidence")).toString(), QStringLiteral("caution"));
     QCOMPARE(row.value(QStringLiteral("fakeReasons")).toArray().first().toString(),
              QStringLiteral("password_protected"));
+}
+
+void tst_SearchList::addToList_repairsAndMergesMojibakeFileName()
+{
+    SearchList list;
+    SearchParams params;
+    const uint32 id = list.newSearch({}, params);
+
+    uint8 hash[16];
+    std::memset(hash, 0x71, 16);
+
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+    const QString mojibake = QString::fromLatin1(cleanJp.toUtf8());
+
+    // Double-encoded UTF-8 row (sources=1) and clean row (sources=0) merge to clean name
+    list.addKadKeywordResult(id, hash, mojibake, 10000, {}, 1, 0);
+    list.addKadKeywordResult(id, hash, cleanJp, 10000, {}, 0, 0);
+
+    SearchFile* parent = list.searchFileByHash(hash, id);
+    QVERIFY(parent != nullptr);
+    QCOMPARE(parent->fileName(), cleanJp);
+    QCOMPARE(parent->sourceCount(), uint32{1});
+    // Both answers normalize to cleanJp and merge into the same child entry
+    QCOMPARE(parent->listChildCount(), uint32{1});
+    for (const SearchFile* child : parent->listChildren())
+        QCOMPARE(child->fileName(), cleanJp);
+}
+
+void tst_SearchList::addToList_prefersCleanNameOverCorruptedOrLossyChild()
+{
+    SearchList list;
+    SearchParams params;
+    const uint32 id = list.newSearch({}, params);
+
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+
+    // 1. Replacement-char / C1-control name with higher count must lose to clean name with 0
+    {
+        uint8 hash[16];
+        std::memset(hash, 0x72, 16);
+        const QString corrupt = QStringLiteral("sample_\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD (\uFFFD\uFFFD\uFFFD3).zip");
+        list.addKadKeywordResult(id, hash, corrupt, 10000, {}, 5, 0);
+        list.addKadKeywordResult(id, hash, cleanJp, 10000, {}, 0, 0);
+
+        SearchFile* parent = list.searchFileByHash(hash, id);
+        QVERIFY(parent != nullptr);
+        QCOMPARE(parent->fileName(), cleanJp);
+        QCOMPARE(parent->sourceCount(), uint32{5});
+    }
+
+    // 2. Lossy ASCII degradation with higher count must lose to full Unicode name
+    {
+        uint8 hash[16];
+        std::memset(hash, 0x73, 16);
+        const QString lossy = QStringLiteral("sample_----- (---3).zip");
+        list.addKadKeywordResult(id, hash, lossy, 10000, {}, 5, 0);
+        list.addKadKeywordResult(id, hash, cleanJp, 10000, {}, 1, 0);
+
+        SearchFile* parent = list.searchFileByHash(hash, id);
+        QVERIFY(parent != nullptr);
+        QCOMPARE(parent->fileName(), cleanJp);
+        QCOMPARE(parent->sourceCount(), uint32{5});
+    }
+}
+
+void tst_SearchList::clientSharedFiles_decodesUtf8EvenWithoutUnicodeFlag()
+{
+    SearchList list;
+    UpDownClient sender;
+    sender.setUnicodeSupport(false);
+    sender.setUserName(QStringLiteral("peer"));
+
+    uint8 hash[16];
+    std::memset(hash, 0x74, 16);
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+
+    SafeMemFile mem;
+    mem.writeUInt32(1);
+    mem.write(hash, 16);
+    mem.writeUInt32(0x0A000001);
+    mem.writeUInt16(4662);
+    mem.writeUInt32(2);
+    Tag(FT_FILENAME, cleanJp).writeNewEd2kTag(mem, UTF8Mode::Raw);
+    Tag(FT_FILESIZE, uint32{1000}).writeNewEd2kTag(mem);
+
+    const QByteArray raw = mem.takeBuffer();
+    const uint32 sid = list.processClientSharedFiles(sender,
+                                                     reinterpret_cast<const uint8*>(raw.constData()),
+                                                     static_cast<uint32>(raw.size()));
+    const SearchFile* file = list.searchFileByHash(hash, sid);
+    QVERIFY(file != nullptr);
+    QCOMPARE(file->fileName(), cleanJp);
 }
 
 #include "tst_SearchList.moc"

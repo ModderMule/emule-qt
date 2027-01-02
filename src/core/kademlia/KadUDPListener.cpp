@@ -1547,7 +1547,7 @@ void KademliaUDPListener::process_KADEMLIA2_SEARCH_RES(const uint8* data, uint32
     try {
         for (uint16 i = 0; i < count && io.position() < io.length(); ++i) {
             UInt128 answer = io::readUInt128(io);
-            TagList tags = io::readKadTagList(io);
+            TagList tags = io::readKadTagList(io, true);
             SearchManager::processResult(target, answer, tags, ip, udpPort);
         }
     } catch (const FileException&) {

@@ -10,11 +10,13 @@
 ///   formatByteSize / formatByteRate — replace CastItoXBytes
 ///   formatDuration   — replaces CastSecondsToHM
 
+#include <QByteArrayView>
 #include <QString>
 #include <QStringView>
 
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -108,6 +110,40 @@ template <std::integral T>
 
 /// The start of @p text in at most @p maxBytes of UTF-8, ending with a line where it can.
 [[nodiscard]] QString utf8Head(const QString& text, qsizetype maxBytes);
+
+/// Recover UTF-8 text mistakenly decoded as ISO-8859-1 or Windows-1252 and re-encoded as UTF-8.
+/// Handles double and triple encoding; leaves clean Unicode and ambiguous strings unchanged.
+[[nodiscard]] QString repairUtf8Mojibake(const QString& text);
+
+/// Decode wire/file bytes: strip UTF-8 BOM, decode strict UTF-8 (with mojibake repair) when
+/// optUTF8 or BOM is set, else fall back to Windows CP_ACP (when optACP) and Windows-1252.
+[[nodiscard]] QString decodeWireString(QByteArrayView raw, bool optUTF8, bool optACP = true);
+
+/// Count unrecoverable encoding corruption markers in a filename (U+FFFD, DEL/C1 controls,
+/// unpaired surrogates, non-characters, and strong mojibake clusters).
+[[nodiscard]] int fileNameEncodingCorruptionCount(QStringView name);
+
+/// True when @p degraded has the same length as @p rich and only replaces non-ASCII characters
+/// with '?', '-', or '_' placeholders.
+[[nodiscard]] bool isLossyAsciiDegradationOf(QStringView degraded, QStringView rich);
+
+/// True when @p candidate is a better display filename than @p current:
+/// non-empty > clean > fewer corruption markers > Unicode over lossy ASCII > higher count.
+[[nodiscard]] bool isBetterFileNameCandidate(QStringView candidate, uint32 candidateCount,
+                                             QStringView current, uint32 currentCount);
+
+/// One candidate filename and its source/popularity count.
+struct FileNameCandidate {
+    QStringView name;
+    uint32 count = 0;
+};
+
+/// Order-independent selection of the best filename from a set of candidates:
+/// non-empty > lowest corruption count > excludes clean candidates that are lossy ASCII
+/// degradations of another clean candidate in the set > highest count (preferring
+/// @p preferredIndex on an eligible tie).
+[[nodiscard]] std::size_t selectBestFileNameCandidate(std::span<const FileNameCandidate> candidates,
+                                                      std::size_t preferredIndex = 0);
 
 /// Format a duration as "Xd Xh Xm Xs" or shorter forms.
 /// Replaces MFC CastSecondsToHM.

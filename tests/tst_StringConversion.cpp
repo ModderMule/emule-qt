@@ -254,6 +254,144 @@ private slots:
         const QString s = EMUSTR("test string");
         QCOMPARE(s, QStringLiteral("test string"));
     }
+
+    // ---- Mojibake repair & wire decoding ----
+
+    void testRepairUtf8Mojibake()
+    {
+        const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+        // UTF-8 -> Latin-1 -> UTF-8 (includes C1 control code points 0x80..0x9F)
+        const QString latin1Moji = QString::fromLatin1(cleanJp.toUtf8());
+        QCOMPARE(eMule::repairUtf8Mojibake(latin1Moji), cleanJp);
+
+        // UTF-8 -> CP1252 -> UTF-8 (includes mapped CP1252 bytes and undefined 0x90/0x9D)
+        const QByteArray cp1252MojiUtf8(
+            "sample_"
+            "\xC3\xA3\xC6\x92\xE2\x80\xA0\xC3\xA3\xE2\x80\x9A\xC2\xB9\xC3\xA3\xC6\x92\xCB\x86"
+            "\xC3\xA7\xC2\xB4\xC2\xA0\xC3\xA6\xC2\x9D\xC2\x90 "
+            "(\xC3\xA6\xE2\x80\x94\xC2\xA5\xC3\xA6\xC5\x93\xC2\xAC\xC3\xA8\xC2\xAA\xC5\xBE" "3).zip");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromUtf8(cp1252MojiUtf8)), cleanJp);
+
+        // Chinese, Korean, European, and Cyrillic double-encoded UTF-8
+        const QString chinese = QStringLiteral("\u4E2D\u6587\u6E2C\u8A66\u6A94\u6848.zip");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(chinese.toUtf8())), chinese);
+        const QString korean = QStringLiteral("\uD55C\uAD6D\uC5B4\uD14C\uC2A4\uD2B8.mp3");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(korean.toUtf8())), korean);
+        const QString cafe = QStringLiteral("caf\u00E9.mp3");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(cafe.toUtf8())), cafe);
+        const QString munich = QStringLiteral("M\u00FCnchen.mkv");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(munich.toUtf8())), munich);
+        const QString cyrillic = QStringLiteral("\u041F\u0440\u0438\u0432\u0435\u0442.txt");
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(cyrillic.toUtf8())), cyrillic);
+
+        // Triple-encoded UTF-8 (2 repair passes)
+        const QString tripleCafe = QString::fromLatin1(QString::fromLatin1(cafe.toUtf8()).toUtf8());
+        QCOMPARE(eMule::repairUtf8Mojibake(tripleCafe), cafe);
+
+        // BOM decoded as Latin-1 ("ï»¿") should be stripped on repair
+        const QByteArray bomPlusCafe = QByteArrayLiteral("\xEF\xBB\xBF") + cafe.toUtf8();
+        QCOMPARE(eMule::repairUtf8Mojibake(QString::fromLatin1(bomPlusCafe)), cafe);
+
+        // Single 2-byte C2/C3 Latin-1 mojibake (degree sign) must still repair
+        QCOMPARE(eMule::repairUtf8Mojibake(QStringLiteral("20\u00C2\u00B0C.txt")),
+                 QStringLiteral("20\u00B0C.txt"));
+
+        // Clean Unicode and ambiguous Latin-1 strings must stay unchanged
+        for (const QString& keep : {
+                 cleanJp,
+                 cafe,
+                 QStringLiteral("\u00FC\u00F6\u00E4"),
+                 QStringLiteral("\u00AB\u00C9t\u00E9\u00BB"),
+                 QStringLiteral("Am\u00E9lie \u2014 OST"),
+                 QStringLiteral("2\u00D7\u00A3"),
+                 QStringLiteral("\u00DF\u00B2"),
+                 QStringLiteral("CAF\u00C9\u00AE.zip"),
+                 QStringLiteral("ROS\u00C9\u00A9.mp3"),
+                 QStringLiteral("\u00D8\u00B2_spec.pdf"),
+                 QStringLiteral("\u00D8\u00B15mm.dwg"),
+                 QStringLiteral("\u00C5\u00B2.txt"),
+                 QStringLiteral("\u00DC\u00B0.txt"),
+                 QStringLiteral("\u4E2D\u6587\u6A94\u540D.zip"),
+             }) {
+            QCOMPARE(eMule::repairUtf8Mojibake(keep), keep);
+        }
+    }
+
+    void testDecodeWireString()
+    {
+        const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+
+        // UTF-8 BOM
+        const QByteArray bomUtf8 = QByteArrayLiteral("\xEF\xBB\xBF") + cleanJp.toUtf8();
+        QCOMPARE(eMule::decodeWireString(bomUtf8, false, true), cleanJp);
+
+        // Raw UTF-8
+        QCOMPARE(eMule::decodeWireString(cleanJp.toUtf8(), true, true), cleanJp);
+
+        // Double-encoded UTF-8
+        const QByteArray doubleUtf8 = QString::fromLatin1(cleanJp.toUtf8()).toUtf8();
+        QCOMPARE(eMule::decodeWireString(doubleUtf8, true, true), cleanJp);
+
+        // CP1252 fallback (disable ACP so assertion is deterministic on all Windows locales)
+        QCOMPARE(eMule::decodeWireString(QByteArrayLiteral("\x80\x97" "ok"), false, false),
+                 QStringLiteral("\u20AC\u2014ok"));
+    }
+
+    void testFileNameSelectionHelpers()
+    {
+        const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+        const QString replacementCorrupt = QStringLiteral("broken_\uFFFD\uFFFD.zip");
+        const QString c1Corrupt = QStringLiteral("bad_") + QChar(0x0083) + QStringLiteral(".zip");
+        const QString lossyDash = QStringLiteral("sample_----- (---3).zip");
+        const QString lossyQ = QStringLiteral("sample_????? (???3).zip");
+
+        QCOMPARE(eMule::fileNameEncodingCorruptionCount(cleanJp), 0);
+        QCOMPARE(eMule::fileNameEncodingCorruptionCount(QStringLiteral("Am\u00E9lie \u2014 OST.mp3")), 0);
+        QCOMPARE(eMule::fileNameEncodingCorruptionCount(QStringLiteral("L'\u00C9t\u00E9\u00A0: Caf\u00E9\u00A0!.mkv")), 0);
+        QCOMPARE(eMule::fileNameEncodingCorruptionCount(replacementCorrupt), 2);
+        QCOMPARE(eMule::fileNameEncodingCorruptionCount(c1Corrupt), 1);
+
+        QVERIFY(eMule::isLossyAsciiDegradationOf(lossyDash, cleanJp));
+        QVERIFY(eMule::isLossyAsciiDegradationOf(lossyQ, cleanJp));
+        QVERIFY(!eMule::isLossyAsciiDegradationOf(cleanJp, lossyDash));
+        QVERIFY(!eMule::isLossyAsciiDegradationOf(QStringLiteral("other_file.zip"), cleanJp));
+        // Punctuation-only substitutions must not beat high-count clean ASCII names
+        QVERIFY(!eMule::isLossyAsciiDegradationOf(QStringLiteral("01_Track_01.mp3"),
+                                                  QStringLiteral("01\u30FBTrack\u30FB01.mp3")));
+        QVERIFY(!eMule::isLossyAsciiDegradationOf(QStringLiteral("Movie_-_2024.mkv"),
+                                                  QStringLiteral("Movie\u2014\u20132024.mkv")));
+
+        // Clean beats corrupted even with lower source count
+        QVERIFY(eMule::isBetterFileNameCandidate(cleanJp, 0, replacementCorrupt, 10));
+        QVERIFY(!eMule::isBetterFileNameCandidate(replacementCorrupt, 10, cleanJp, 0));
+
+        // Unicode beats its own lossy ASCII degradation even with lower source count
+        QVERIFY(eMule::isBetterFileNameCandidate(cleanJp, 0, lossyDash, 5));
+        QVERIFY(!eMule::isBetterFileNameCandidate(lossyDash, 5, cleanJp, 0));
+
+        // Between two clean unrelated names, higher count wins
+        QVERIFY(eMule::isBetterFileNameCandidate(QStringLiteral("a.zip"), 3, QStringLiteral("b.zip"), 2));
+        QVERIFY(!eMule::isBetterFileNameCandidate(QStringLiteral("a.zip"), 2, QStringLiteral("b.zip"), 3));
+
+        // Order-independent set selection across all 6 permutations of a cyclic trio
+        const QString other = QStringLiteral("other.zip");
+        const eMule::FileNameCandidate a{lossyDash, 10};
+        const eMule::FileNameCandidate b{cleanJp, 1};
+        const eMule::FileNameCandidate c{other, 5};
+        const eMule::FileNameCandidate perms[6][3] = {
+            {a, b, c}, {a, c, b}, {b, a, c}, {b, c, a}, {c, a, b}, {c, b, a},
+        };
+        for (const auto& perm : perms) {
+            const std::size_t idx = eMule::selectBestFileNameCandidate(perm);
+            QCOMPARE(perm[idx].name, QStringView(other));
+        }
+
+        // Lossy pair alone always selects full Unicode regardless of arrival order
+        const eMule::FileNameCandidate pair1[2] = {a, b};
+        const eMule::FileNameCandidate pair2[2] = {b, a};
+        QCOMPARE(pair1[eMule::selectBestFileNameCandidate(pair1)].name, QStringView(cleanJp));
+        QCOMPARE(pair2[eMule::selectBestFileNameCandidate(pair2)].name, QStringView(cleanJp));
+    }
 };
 
 QTEST_MAIN(StringConversionTest)

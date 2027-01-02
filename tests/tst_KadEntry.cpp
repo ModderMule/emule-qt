@@ -52,6 +52,7 @@ private slots:
     void addTag_refusesSecondSourceIP();
     void aich_popularitySaturates();
     void aich_expiredPublisherReleasesItsHash();
+    void setFileName_repairsMojibakeAndPrefersCleanName();
 };
 
 void tst_KadEntry::construct_default()
@@ -533,6 +534,25 @@ void tst_KadEntry::aichHash_unusedSlotIsReused()
         entry.addRemoveAICHHash(h, false);
     }
     QCOMPARE(entry.aichHashCount(), uint16{3});
+}
+
+void tst_KadEntry::setFileName_repairsMojibakeAndPrefersCleanName()
+{
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+    const QString mojibake = QString::fromLatin1(cleanJp.toUtf8());
+    const QString corrupt = QStringLiteral("sample_\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD (\uFFFD\uFFFD\uFFFD3).zip");
+
+    Entry e;
+    e.setFileName(mojibake);
+    QCOMPARE(e.getCommonFileName(), cleanJp);
+
+    // Corrupted name published more times must not displace clean name
+    Entry e2;
+    e2.setFileName(corrupt);
+    e2.setFileName(corrupt);
+    e2.setFileName(corrupt);
+    e2.setFileName(cleanJp);
+    QCOMPARE(e2.getCommonFileName(), cleanJp);
 }
 
 QTEST_GUILESS_MAIN(tst_KadEntry)

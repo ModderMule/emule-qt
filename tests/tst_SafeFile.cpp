@@ -28,6 +28,7 @@ private slots:
     void memFile_writeReadString_latin1();
     void memFile_writeReadString_utf8BOM();
     void memFile_writeReadString_rawUTF8();
+    void memFile_readString_repairsDoubleUtf8AndCp1252Fallback();
     void memFile_writeLongString();
     void memFile_seekAndPosition();
     void memFile_readFromExistingData();
@@ -127,6 +128,26 @@ void tst_SafeFile::memFile_writeReadString_rawUTF8()
 
     const QString result = f.readString(true);
     QCOMPARE(result, original);
+}
+
+void tst_SafeFile::memFile_readString_repairsDoubleUtf8AndCp1252Fallback()
+{
+    const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+    const QString mojibake = QString::fromLatin1(cleanJp.toUtf8());
+
+    SafeMemFile f;
+    f.writeString(mojibake, UTF8Mode::Raw);
+    f.seek(0, 0);
+    QCOMPARE(f.readString(true), cleanJp);
+
+    // Non-UTF-8 byte 0x80 must decode via ACP/CP1252 instead of a C1 control box
+    SafeMemFile f2;
+    f2.writeUInt16(1);
+    f2.writeUInt8(0x80);
+    f2.seek(0, 0);
+    const QString decoded = f2.readString(true);
+    QCOMPARE(decoded.size(), 1);
+    QVERIFY(decoded[0].unicode() != 0x0080);
 }
 
 void tst_SafeFile::memFile_writeLongString()

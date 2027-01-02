@@ -3,9 +3,9 @@
 /// @brief Portable file I/O class implementations.
 
 #include "SafeFile.h"
+#include "StringUtils.h"
 
 #include <QIODevice>
-#include <QStringDecoder>
 
 #include <filesystem>
 #include <system_error>
@@ -76,24 +76,7 @@ QString FileDataIO::readString(bool optUTF8, uint32 rawSize)
     QByteArray raw(static_cast<qsizetype>(rawSize), Qt::Uninitialized);
     read(raw.data(), rawSize);
 
-    // Check for UTF-8 BOM (0xEF 0xBB 0xBF)
-    if (rawSize >= 3
-        && static_cast<uint8>(raw[0]) == 0xEF
-        && static_cast<uint8>(raw[1]) == 0xBB
-        && static_cast<uint8>(raw[2]) == 0xBF) {
-        return QString::fromUtf8(raw.constData() + 3, static_cast<qsizetype>(rawSize) - 3);
-    }
-
-    if (optUTF8) {
-        // Try UTF-8 decoding
-        auto codec = QStringDecoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-        QString result = codec(raw);
-        if (!codec.hasError())
-            return result;
-    }
-
-    // Fallback to Latin-1
-    return QString::fromLatin1(raw.constData(), static_cast<qsizetype>(rawSize));
+    return decodeWireString(raw, optUTF8, true);
 }
 
 // ---------------------------------------------------------------------------

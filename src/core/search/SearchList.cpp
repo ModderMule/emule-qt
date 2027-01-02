@@ -16,6 +16,7 @@
 #include "crypto/AICHData.h"
 #include "protocol/Tag.h"
 #include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/TimeUtils.h"
@@ -267,8 +268,10 @@ void SearchList::addKadKeywordResult(uint32 searchID, const uint8* fileHash,
     file->setKadResult(true);
     file->addOrigins(SearchFile::OriginKad);
     file->setFileHash(fileHash);
-    if (!name.isEmpty())
-        file->setFileName(name, true);
+    if (!name.isEmpty()) {
+        const QString cleanName = repairUtf8Mojibake(name);
+        file->setFileName(cleanName, true);
+    }
     file->setFileSize(size);
     if (!type.isEmpty())
         file->setFileType(type);
@@ -409,7 +412,7 @@ uint32 SearchList::processClientSharedFiles(UpDownClient& sender, const uint8* p
     SafeMemFile data(packet, size);
     try {
         for (uint32 results = size >= 4 ? data.readUInt32() : 0; results > 0; --results) {
-            auto* file = new SearchFile(data, sender.unicodeSupport(), serverIP,
+            auto* file = new SearchFile(data, true, serverIP,
                                         sender.serverPort(), directory);
             if (file->isLargeFile() && !sender.supportsLargeFiles()) {
                 logDebug([&]() -> QString { return QStringLiteral("Client offers large file (%1) but did not announce support for it - ignoring file")
@@ -542,6 +545,12 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
     // A peer's own list entry has at least that peer as source (MFC SearchList.cpp:457)
     if (clientResponse && fileOwner->sourceCount() == 0)
         fileOwner->setSourceCount(1);
+
+    // Repair UTF-8 mojibake before dedup/grouping and keyword stripping
+    if (const QString repaired = repairUtf8Mojibake(fileOwner->fileName());
+        repaired != fileOwner->fileName()) {
+        fileOwner->setFileName(repaired, true);
+    }
 
     // Compute name-without-keywords for spam detection
     if (fileOwner->nameWithoutKeywords().isEmpty()) {
@@ -694,8 +703,12 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         // and type follow the most available child (MFC SearchList.cpp:541-592).
         uint32 allSources = 0;
         uint32 allComplete = 0;
-        const SearchFile* bestChild = nullptr;
-        for (const auto* child : parent->listChildren()) {
+        const auto& children = parent->listChildren();
+        std::vector<FileNameCandidate> candidates;
+        std::vector<const SearchFile*> childPtrs;
+        candidates.reserve(children.size());
+        childPtrs.reserve(children.size());
+        for (const auto* child : children) {
             if (networkWide) {
                 allSources = std::max(allSources, child->sourceCount());
                 allComplete = std::max(allComplete, child->completeSourceCount());
@@ -703,13 +716,18 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
                 allSources += child->sourceCount();
                 allComplete += child->completeSourceCount();
             }
-            if (!bestChild || child->sourceCount() > bestChild->sourceCount())
-                bestChild = child;
+            candidates.push_back({child->fileName(), child->sourceCount()});
+            childPtrs.push_back(child);
         }
+        const SearchFile* bestChild = childPtrs.empty()
+            ? nullptr
+            : childPtrs[selectBestFileNameCandidate(candidates)];
         if (bestChild) {
             parent->setFileSize(bestChild->fileSize());
-            if (parent->fileName() != bestChild->fileName())
+            if (parent->fileName() != bestChild->fileName()) {
                 parent->setFileName(bestChild->fileName());
+                parent->setNameWithoutKeywords(bestChild->nameWithoutKeywords());
+            }
             parent->setFileType(bestChild->fileType());
             parent->setSourceCount(allSources);
             parent->setCompleteSourceCount(allComplete);

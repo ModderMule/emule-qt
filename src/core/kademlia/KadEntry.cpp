@@ -7,6 +7,7 @@
 #include "kademlia/KadLog.h"
 #include "kademlia/KadMiscUtils.h"
 #include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 #include "utils/Opcodes.h"
 #include "utils/TimeUtils.h"
 
@@ -173,13 +174,16 @@ QString Entry::getCommonFileName() const
     if (m_fileNames.empty())
         return {};
 
-    // Return the filename with highest popularity
-    const FileNameEntry* best = nullptr;
+    // Return the filename with best encoding health, then highest popularity (order-independent)
+    std::vector<FileNameCandidate> candidates;
+    std::vector<const FileNameEntry*> entries;
+    candidates.reserve(m_fileNames.size());
+    entries.reserve(m_fileNames.size());
     for (const auto& entry : m_fileNames) {
-        if (!best || entry.popularityIndex > best->popularityIndex)
-            best = &entry;
+        candidates.push_back({entry.fileName, entry.popularityIndex});
+        entries.push_back(&entry);
     }
-    return best ? best->fileName : QString();
+    return entries[selectBestFileNameCandidate(candidates)]->fileName;
 }
 
 QString Entry::getCommonFileNameLowerCase() const
@@ -192,8 +196,10 @@ void Entry::setFileName(const QString& name)
     if (name.isEmpty())
         return;
 
+    const QString cleanName = repairUtf8Mojibake(name);
+
     // Check if this filename already exists
-    QString lower = kadTagStrToLower(name);
+    QString lower = kadTagStrToLower(cleanName);
     for (auto& entry : m_fileNames) {
         if (kadTagStrToLower(entry.fileName) == lower) {
             ++entry.popularityIndex;
@@ -202,7 +208,7 @@ void Entry::setFileName(const QString& name)
     }
 
     // Add new filename
-    addFileNameCapped({name, 1}, true);
+    addFileNameCapped({cleanName, 1}, true);
 }
 
 // ---------------------------------------------------------------------------

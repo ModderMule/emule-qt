@@ -2,13 +2,16 @@
 /// @file tst_SearchHistory.cpp
 /// @brief Search name box history: Del / Ctrl+Del in the drop-down, context menu, Options reset.
 
+#include "app/AppConfig.h"
 #include "app/IpcClient.h"
 #include "app/SkinIcons.h"
 #include "app/UiState.h"
 #include "controls/CheckComboBox.h"
+#include "controls/SearchResultsModel.h"
 #include "panels/SearchPanel.h"
 #include "prefs/Preferences.h"
 #include "search/SearchParams.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/CountryFlags.h"
 
 #include <QAbstractItemView>
@@ -16,15 +19,21 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QMenu>
 #include <QScopeGuard>
+#include <QSortFilterProxyModel>
 #include <QStringListModel>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QTreeView>
 
 using namespace eMule;
 
@@ -346,6 +355,143 @@ private slots:
                 QTest::qWait(100);
             }
         }
+    }
+
+    /// Older StoredSearches.json entries with mojibake or corrupted high-count siblings
+    /// are repaired, collapsed, and promoted to clean Unicode names on load.
+    void loadSearches_repairsMojibakeAndPrefersCleanChild()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString prevConfigDir = AppConfig::configDirOverride();
+        const bool prevStore = thePrefs.storeSearches();
+        AppConfig::setConfigDirOverride(tmp.path());
+        thePrefs.setStoreSearches(true);
+        const auto restore = qScopeGuard([prevConfigDir, prevStore] {
+            BackgroundFileWriter::instance().flush();
+            AppConfig::setConfigDirOverride(prevConfigDir);
+            thePrefs.setStoreSearches(prevStore);
+        });
+
+        const QString cleanJp = QStringLiteral("sample_\u30C6\u30B9\u30C8\u7D20\u6750 (\u65E5\u672C\u8A9E3).zip");
+        const QString mojibakeJp = QString::fromLatin1(cleanJp.toUtf8());
+        const QString corruptZh = QStringLiteral("sample_\uFFFD\uFFFD.zip");
+        const QString cleanZh = QStringLiteral("sample_\u4E2D\u6587\u6E2C\u8A66\u6A94\u6848.zip");
+        const QString cleanKr = QStringLiteral("\uD55C\uAD6D\uC5B4\uD14C\uC2A4\uD2B8.mp3");
+        const QString mojibakeKr = QString::fromLatin1(cleanKr.toUtf8());
+
+        const QJsonObject row1{
+            {QStringLiteral("hash"), QStringLiteral("11111111111111111111111111111111")},
+            {QStringLiteral("fileName"), mojibakeJp},
+            {QStringLiteral("fileSize"), 1024},
+            {QStringLiteral("sourceCount"), 1},
+            {QStringLiteral("children"), QJsonArray{
+                QJsonObject{{QStringLiteral("fileName"), mojibakeJp}, {QStringLiteral("sourceCount"), 1}},
+                QJsonObject{{QStringLiteral("fileName"), cleanJp}, {QStringLiteral("sourceCount"), 0}},
+            }},
+        };
+        const QJsonObject row2{
+            {QStringLiteral("hash"), QStringLiteral("22222222222222222222222222222222")},
+            {QStringLiteral("fileName"), corruptZh},
+            {QStringLiteral("fileSize"), 2048},
+            {QStringLiteral("sourceCount"), 51},
+            {QStringLiteral("children"), QJsonArray{
+                QJsonObject{{QStringLiteral("fileName"), corruptZh}, {QStringLiteral("sourceCount"), 50}},
+                QJsonObject{{QStringLiteral("fileName"), cleanZh}, {QStringLiteral("sourceCount"), 1}},
+            }},
+        };
+        const QJsonObject row3{
+            {QStringLiteral("hash"), QStringLiteral("33333333333333333333333333333333")},
+            {QStringLiteral("fileName"), mojibakeKr},
+            {QStringLiteral("fileSize"), 3072},
+            {QStringLiteral("sourceCount"), 2},
+        };
+        const QJsonObject row4Kad{
+            {QStringLiteral("hash"), QStringLiteral("44444444444444444444444444444444")},
+            {QStringLiteral("fileName"), mojibakeJp},
+            {QStringLiteral("fileSize"), 4096},
+            {QStringLiteral("sourceCount"), 5},
+            {QStringLiteral("isKad"), true},
+            {QStringLiteral("children"), QJsonArray{
+                QJsonObject{{QStringLiteral("fileName"), mojibakeJp}, {QStringLiteral("sourceCount"), 5}},
+                QJsonObject{{QStringLiteral("fileName"), cleanJp}, {QStringLiteral("sourceCount"), 5}},
+                QJsonObject{{QStringLiteral("fileName"), QStringLiteral("alt_name.zip")}, {QStringLiteral("sourceCount"), 2}},
+            }},
+        };
+
+        const QJsonObject root{
+            {QStringLiteral("version"), 1},
+            {QStringLiteral("searches"), QJsonArray{
+                QJsonObject{
+                    {QStringLiteral("title"), QStringLiteral("unicode_test")},
+                    {QStringLiteral("method"), 3},
+                    {QStringLiteral("results"), QJsonArray{row1, row2, row3, row4Kad}},
+                },
+            }},
+        };
+
+        const QString storedPath = QDir(tmp.path()).filePath(QStringLiteral("StoredSearches.json"));
+        QFile out(storedPath);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        out.close();
+
+        IpcClient ipc;
+        SearchPanel panel;
+        panel.setIpcClient(&ipc);
+        SearchResultsModel* model = nullptr;
+        for (auto* view : panel.findChildren<QTreeView*>()) {
+            if (auto* proxy = qobject_cast<QSortFilterProxyModel*>(view->model())) {
+                if (auto* m = qobject_cast<SearchResultsModel*>(proxy->sourceModel())) {
+                    model = m;
+                    break;
+                }
+            }
+            if (auto* m = qobject_cast<SearchResultsModel*>(view->model())) {
+                model = m;
+                break;
+            }
+        }
+        QVERIFY(model != nullptr);
+        QCOMPARE(model->rowCount(), 4);
+
+        const QModelIndex idx0 = model->index(0, SearchResultsModel::ColFileName);
+        QCOMPARE(idx0.data().toString(), cleanJp);
+        QCOMPARE(model->rowCount(idx0), 0);
+
+        const QModelIndex idx1 = model->index(1, SearchResultsModel::ColFileName);
+        QCOMPARE(idx1.data().toString(), cleanZh);
+        QCOMPARE(model->rowCount(idx1), 2);
+
+        const QModelIndex idx2 = model->index(2, SearchResultsModel::ColFileName);
+        QCOMPARE(idx2.data().toString(), cleanKr);
+
+        const QModelIndex idx3 = model->index(3, SearchResultsModel::ColFileName);
+        QCOMPARE(idx3.data().toString(), cleanJp);
+        QCOMPARE(model->rowCount(idx3), 2);
+        const SearchResultRow* kadRow = model->resultAt(3);
+        QVERIFY(kadRow != nullptr);
+        QCOMPARE(kadRow->children.size(), std::size_t{2});
+        // Kad duplicate children merge by max, not sum
+        QCOMPARE(kadRow->children[0].fileName, cleanJp);
+        QCOMPARE(kadRow->children[0].sourceCount, int64_t{5});
+
+        panel.saveSearches();
+        BackgroundFileWriter::instance().flush();
+
+        QFile in(storedPath);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        const QJsonDocument savedDoc = QJsonDocument::fromJson(in.readAll());
+        QVERIFY(savedDoc.isObject());
+        const QJsonArray savedResults = savedDoc.object()[QStringLiteral("searches")].toArray()
+                                            .first().toObject()[QStringLiteral("results")].toArray();
+        QCOMPARE(savedResults.size(), 4);
+        QCOMPARE(savedResults[0].toObject()[QStringLiteral("fileName")].toString(), cleanJp);
+        QVERIFY(savedResults[0].toObject()[QStringLiteral("children")].toArray().isEmpty());
+        QCOMPARE(savedResults[1].toObject()[QStringLiteral("fileName")].toString(), cleanZh);
+        QCOMPARE(savedResults[2].toObject()[QStringLiteral("fileName")].toString(), cleanKr);
+        QCOMPARE(savedResults[3].toObject()[QStringLiteral("fileName")].toString(), cleanJp);
     }
 };
 

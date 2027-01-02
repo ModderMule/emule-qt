@@ -23,6 +23,7 @@
 #include "utils/ListActivation.h"
 #include "utils/Log.h"
 #include "utils/MenuUtils.h"
+#include "utils/StringUtils.h"
 #include "utils/ArchiveContentsIpc.h"
 #include "utils/MetaResultActions.h"
 #include "utils/PreviewLauncher.h"
@@ -3324,6 +3325,105 @@ IndexerResultRow indexerRowFromJson(const QJsonObject& r)
     return row;
 }
 
+bool repairField(QString& value)
+{
+    if (value.isEmpty())
+        return false;
+    const QString repaired = repairUtf8Mojibake(value);
+    if (repaired == value)
+        return false;
+    value = repaired;
+    return true;
+}
+
+bool normalizeStoredSearchRow(SearchResultRow& row)
+{
+    bool changed = false;
+    changed |= repairField(row.fileName);
+    changed |= repairField(row.directory);
+    changed |= repairField(row.artist);
+    changed |= repairField(row.album);
+    changed |= repairField(row.title);
+
+    if (row.children.empty())
+        return changed;
+
+    std::vector<SearchChildRow> merged;
+    merged.reserve(row.children.size());
+    for (SearchChildRow& child : row.children) {
+        changed |= repairField(child.fileName);
+        changed |= repairField(child.directory);
+        changed |= repairField(child.artist);
+        changed |= repairField(child.album);
+        changed |= repairField(child.title);
+
+        const auto existing = std::ranges::find_if(merged, [&child](const SearchChildRow& m) {
+            return m.fileName.compare(child.fileName, Qt::CaseInsensitive) == 0;
+        });
+        if (existing != merged.end()) {
+            if (row.isKad || row.isMeta())
+                existing->sourceCount = std::max(existing->sourceCount, child.sourceCount);
+            else
+                existing->sourceCount += child.sourceCount;
+            if (existing->directory.isEmpty() && !child.directory.isEmpty())
+                existing->directory = child.directory;
+            if (existing->aichHash.isEmpty() && !child.aichHash.isEmpty())
+                existing->aichHash = child.aichHash;
+            if (existing->artist.isEmpty() && !child.artist.isEmpty())
+                existing->artist = child.artist;
+            if (existing->album.isEmpty() && !child.album.isEmpty())
+                existing->album = child.album;
+            if (existing->title.isEmpty() && !child.title.isEmpty())
+                existing->title = child.title;
+            if (existing->codec.isEmpty() && !child.codec.isEmpty())
+                existing->codec = child.codec;
+            if (existing->length == 0 && child.length != 0)
+                existing->length = child.length;
+            if (existing->bitrate == 0 && child.bitrate != 0)
+                existing->bitrate = child.bitrate;
+            changed = true;
+            continue;
+        }
+        merged.push_back(std::move(child));
+    }
+
+    if (merged.size() == 1) {
+        if (!merged[0].fileName.isEmpty() && row.fileName != merged[0].fileName)
+            row.fileName = merged[0].fileName;
+        if (row.directory.isEmpty() && !merged[0].directory.isEmpty())
+            row.directory = merged[0].directory;
+        row.children.clear();
+        changed = true;
+    } else {
+        std::vector<FileNameCandidate> candidates;
+        candidates.reserve(merged.size());
+        std::size_t preferredIndex = 0;
+        for (std::size_t i = 0; i < merged.size(); ++i) {
+            const auto& c = merged[i];
+            if (preferredIndex == 0 && c.fileName.compare(row.fileName, Qt::CaseInsensitive) == 0)
+                preferredIndex = i;
+            candidates.push_back({c.fileName, static_cast<uint32>(std::clamp<int64_t>(c.sourceCount, 0, UINT32_MAX))});
+        }
+        const SearchChildRow& best = merged[selectBestFileNameCandidate(candidates, preferredIndex)];
+        if (row.fileName != best.fileName) {
+            row.fileName = best.fileName;
+            changed = true;
+        }
+        if (row.directory.isEmpty() && !best.directory.isEmpty()) {
+            row.directory = best.directory;
+            changed = true;
+        }
+        row.children = std::move(merged);
+    }
+
+    return changed;
+}
+
+bool normalizeStoredIndexerRow(IndexerResultRow& row)
+{
+    return repairField(row.title);
+}
+
 } // namespace
 
 void SearchPanel::saveSearches()
@@ -3401,10 +3501,12 @@ void SearchPanel::loadSearches()
         return;
 
     const auto searches = root[QStringLiteral("searches")].toArray();
+    bool repairedAny = false;
     for (const auto& searchVal : searches) {
         const auto searchObj = searchVal.toObject();
-        const QString title = searchObj[QStringLiteral("title")].toString();
+        QString title = searchObj[QStringLiteral("title")].toString();
         if (title.isEmpty()) continue;
+        repairedAny |= repairField(title);
 
         const auto resultsArr = searchObj[QStringLiteral("results")].toArray();
 
@@ -3416,6 +3518,10 @@ void SearchPanel::loadSearches()
         tab.finished = true;
         tab.request = requestFromJson(searchObj[QStringLiteral("request")].toObject());
         tab.request.method = searchObj[QStringLiteral("request")].toObject()[QStringLiteral("method")].toInt(tab.method);
+        repairedAny |= repairField(tab.request.expression);
+        repairedAny |= repairField(tab.request.title);
+        repairedAny |= repairField(tab.request.album);
+        repairedAny |= repairField(tab.request.artist);
         // stored before the request was kept: the title is the expression
         // not for a category-only indexer search: its title is no keyword
         if (tab.request.expression.isEmpty() && !tab.clientSharedFiles
@@ -3425,20 +3531,29 @@ void SearchPanel::loadSearches()
         if (searchObj[QStringLiteral("indexer")].toBool()) {
             std::vector<IndexerResultRow> rows;
             rows.reserve(static_cast<size_t>(resultsArr.size()));
-            for (const auto& rVal : resultsArr)
-                rows.push_back(indexerRowFromJson(rVal.toObject()));
+            for (const auto& rVal : resultsArr) {
+                IndexerResultRow row = indexerRowFromJson(rVal.toObject());
+                repairedAny |= normalizeStoredIndexerRow(row);
+                rows.push_back(std::move(row));
+            }
             tab.indexerModel = new IndexerResultsModel(this);
             tab.indexerModel->addResults(rows);
         } else {
             std::vector<SearchResultRow> rows;
             rows.reserve(static_cast<size_t>(resultsArr.size()));
-            for (const auto& rVal : resultsArr)
-                rows.push_back(ed2kRowFromJson(rVal.toObject()));
+            for (const auto& rVal : resultsArr) {
+                SearchResultRow row = ed2kRowFromJson(rVal.toObject());
+                repairedAny |= normalizeStoredSearchRow(row);
+                rows.push_back(std::move(row));
+            }
             tab.model = new SearchResultsModel(this);
             tab.model->setResults(std::move(rows));
         }
         addResultTab(std::move(tab));
     }
+
+    if (repairedAny)
+        scheduleSaveSearches();
 
     if (!m_tabs.empty()) {
         m_tabBar->setVisible(true);

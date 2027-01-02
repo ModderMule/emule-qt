@@ -5,6 +5,7 @@
 #include "search/SeenFileIndex.h"
 
 #include "utils/Log.h"
+#include "utils/StringUtils.h"
 
 #include <QAtomicInt>
 #include <QScopeGuard>
@@ -358,7 +359,7 @@ void SeenFileIndex::note(const uint8* fileHash, const QString& name, uint64 size
     seen.lastSeen = nowSecs;
     seen.size = size;
     ++seen.count;
-    if (const QString kept = name.left(kMaxNameChars); !kept.isEmpty())
+    if (const QString kept = repairUtf8Mojibake(name).left(kMaxNameChars); !kept.isEmpty())
         ++seen.names[kept];
 
     if (m_pending.size() >= kFlushAtPending)
@@ -396,7 +397,7 @@ SeenFileIndex::Info SeenFileIndex::lookup(const uint8* fileHash)
         q.names.bindValue(0, key);
         if (q.names.exec())
             while (q.names.next())
-                names.insert(q.names.value(0).toString());
+                names.insert(repairUtf8Mojibake(q.names.value(0).toString()));
         q.names.finish();
     }
     q.file.finish();   // an open read would keep the WAL from being reused
@@ -478,7 +479,7 @@ void SeenFileIndex::addSighting(Info& info, QSet<QString>& names, const Sighting
     info.seenCount += seen.count;
     info.known = true;
     for (auto n = seen.names.keyBegin(); n != seen.names.keyEnd(); ++n)
-        names.insert(*n);
+        names.insert(repairUtf8Mojibake(*n));
 }
 
 void SeenFileIndex::close()
